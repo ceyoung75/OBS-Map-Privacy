@@ -1,14 +1,14 @@
 {
   "name": "obs-map-privacy",
-  "version": "2.1.1",
-  "description": "Hides the map from stream. Swaps OBS to a privacy scene while a map key is held, or between presses for toggle maps.",
+  "version": "2.2.0",
+  "description": "Hides the map from stream. Swaps OBS to a privacy scene, or turns on a filter across every canvas, while a map key is held or between presses for toggle maps.",
   "author": "PerilousOutlaw",
   "license": "MIT",
   "repository": "github:ceyoung75/OBS-Map-Privacy",
   "main": "src/main/index.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/controller.test.js && node test/reconnect.test.js && node test/hotkey-store.test.js",
+    "test": "node test/controller.test.js && node test/reconnect.test.js && node test/hotkey-store.test.js && node test/obs-filter.test.js",
     "dist": "electron-builder"
   },
   "build": {

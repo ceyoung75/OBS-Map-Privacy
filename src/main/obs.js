@@ -42,6 +42,15 @@ class ObsClient extends EventEmitter {
     this.currentScene = null;
     this.lastError = null;
 
+    // Filter hide method. The filter is picked by name, and every source that
+    // has a filter of that name is switched together. One shared game capture
+    // on both canvases needs one filter; separate captures per canvas (native
+    // horizontal + SE Live / Aitum vertical) each get a filter of that name.
+    this.filterName = '';
+    // filter name -> [{ source, enabled }], across every input and scene.
+    this.filterIndex = new Map();
+    this._scanTimer = null;
+
     this._target = null;
     this._retryMs = RECONNECT_MIN_MS;
     this._retryTimer = null;
@@ -66,6 +75,65 @@ class ObsClient extends EventEmitter {
     // A scene collection swap replaces every scene name at once, so re-read
     // rather than trusting the incremental events.
     this.obs.on('CurrentSceneCollectionChanged', () => this._refresh());
+
+    this.obs.on('SourceFilterEnableStateChanged', ({ sourceName, filterName, filterEnabled }) => {
+      const list = this.filterIndex.get(filterName);
+      const entry = list && list.find((t) => t.source === sourceName);
+      if (!entry) return;
+      entry.enabled = Boolean(filterEnabled);
+      if (filterName === this.filterName) this.emit('filter', this.filterEnabled);
+    });
+
+    // Sources and filters coming and going change which sources the filter
+    // name covers. Rescan, debounced: a collection load fires dozens of these.
+    const rescan = () => this._queueScan();
+    for (const ev of [
+      'InputCreated',
+      'InputRemoved',
+      'InputNameChanged',
+      'SceneCreated',
+      'SceneRemoved',
+      'SceneNameChanged',
+      'SourceFilterCreated',
+      'SourceFilterRemoved',
+      'SourceFilterNameChanged',
+    ]) {
+      this.obs.on(ev, rescan);
+    }
+  }
+
+  /** Sources carrying the chosen filter. */
+  get filterTargets() {
+    return this.filterIndex.get(this.filterName) || [];
+  }
+
+  /** True if any target has the filter on, null if no source has it. */
+  get filterEnabled() {
+    const targets = this.filterTargets;
+    if (!targets.length) return null;
+    return targets.some((t) => t.enabled);
+  }
+
+  /** Every filter name in the collection, with how many sources carry it. */
+  get filterNames() {
+    return [...this.filterIndex.entries()]
+      .map(([name, list]) => ({ name, sources: list.map((t) => t.source) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  watchFilter(filterName) {
+    if ((filterName || '') === this.filterName) return;
+    this.filterName = filterName || '';
+    this.emit('filters', this.filterNames);
+    this.emit('filter', this.filterEnabled, { refresh: true });
+  }
+
+  _queueScan() {
+    if (this._scanTimer) clearTimeout(this._scanTimer);
+    this._scanTimer = setTimeout(() => {
+      this._scanTimer = null;
+      this._scanFilters();
+    }, 300);
   }
 
   configure(address, password) {
@@ -192,6 +260,80 @@ class ObsClient extends EventEmitter {
     } catch (err) {
       this.lastError = err && err.message ? err.message : String(err);
     }
+    await this._scanFilters();
+  }
+
+  /**
+   * Build the filter index: every input and scene, and the filters on each.
+   * Inputs that only live on a plugin canvas (SE Live, Aitum Vertical) are still
+   * ordinary OBS inputs, so GetInputList sees them.
+   */
+  async _scanFilters() {
+    if (!this.connected) return;
+    try {
+      const [inputs, scenes] = await Promise.all([
+        this.obs.call('GetInputList'),
+        this.obs.call('GetSceneList'),
+      ]);
+      const sources = [
+        ...new Set([
+          ...(inputs.inputs || []).map((i) => i.inputName),
+          ...(scenes.scenes || []).map((s) => s.sceneName),
+        ]),
+      ];
+      const results = sources.length
+        ? await this.obs.callBatch(
+            sources.map((sourceName) => ({
+              requestType: 'GetSourceFilterList',
+              requestData: { sourceName },
+            })),
+          )
+        : [];
+
+      const index = new Map();
+      results.forEach((res, i) => {
+        if (!res || !res.requestStatus || !res.requestStatus.result) return;
+        for (const f of (res.responseData && res.responseData.filters) || []) {
+          if (!index.has(f.filterName)) index.set(f.filterName, []);
+          index.get(f.filterName).push({ source: sources[i], enabled: Boolean(f.filterEnabled) });
+        }
+      });
+      this.filterIndex = index;
+    } catch (err) {
+      this.emit('log', `Could not read filters: ${err && err.message ? err.message : err}`);
+    }
+    this.emit('filters', this.filterNames);
+    this.emit('filter', this.filterEnabled, { refresh: true });
+  }
+
+  /**
+   * Fire-and-forget like setScene: the keydown path must not await. Every
+   * source carrying the filter goes in one batch, so OBS applies them together.
+   */
+  setFilter(enabled) {
+    const targets = this.filterTargets;
+    if (!this.connected || !targets.length) return Promise.resolve(false);
+    const on = Boolean(enabled);
+    // Cache now so a press inside the round trip sees the new state.
+    for (const t of targets) t.enabled = on;
+    return this.obs
+      .callBatch(
+        targets.map((t) => ({
+          requestType: 'SetSourceFilterEnabled',
+          requestData: { sourceName: t.source, filterName: this.filterName, filterEnabled: on },
+        })),
+      )
+      .then((results) => {
+        const failed = (results || []).filter((r) => !r.requestStatus || !r.requestStatus.result);
+        if (failed.length) {
+          this.emit('log', `Filter switch failed on ${failed.length} source(s): ${failed[0].requestStatus && failed[0].requestStatus.comment}`);
+        }
+        return failed.length === 0;
+      })
+      .catch((err) => {
+        this.emit('log', `Filter switch failed: ${err.message}`);
+        return false;
+      });
   }
 
   /** Fire-and-forget on purpose: the keydown path must not await. */

@@ -5,8 +5,17 @@
 [QUICKSTART.md](QUICKSTART.md). The rest of this README is for building and
 contributing.
 
-Swaps OBS to a privacy scene while your map is open, so stream snipers never
-see it. Two systems, one armed at a time:
+Hides your map from stream while it's open, so stream snipers never see it.
+Two ways to hide:
+
+- **Switch scene**: swap to a privacy scene, then back. Simple, but only the
+  main canvas follows the program scene.
+- **Toggle filter**: turn on a named filter on every source that has it, then
+  off. A filter belongs to the source, so every scene and every canvas showing
+  it (native horizontal, SE Live vertical, Aitum Vertical, OBS multi-canvas)
+  hides on the same frame. Use this if you stream vertical too.
+
+Two systems, one armed at a time:
 
 - **Hold**: hide while the key is held, show on release. Rust's hold-`G` map.
 - **Toggle**: first press hides, next press shows. For games where `M` opens
@@ -40,7 +49,7 @@ Tests (the controller state machine — press/release, delays, guards, fail-safe
 npm test
 ```
 
-Portable exe — output is `dist/OBS-Map-Privacy-2.1.1.exe` (~71 MB, self-contained,
+Portable exe — output is `dist/OBS-Map-Privacy-2.2.0.exe` (~71 MB, self-contained,
 extracts to `%TEMP%` at launch):
 
 ```bash
@@ -93,13 +102,36 @@ Settings save immediately and re-arm on next launch. The password is encrypted
 with Windows DPAPI, scoped to your user account — copying `settings.json` to
 another machine will not carry it over.
 
+## Toggle filter mode
+
+`SetCurrentProgramScene` only moves the main canvas. A second canvas (SE Live,
+Aitum Vertical) switches its own scene later, if at all, which leaks a few
+frames of map. Filter mode avoids scene switches entirely:
+
+- You pick a filter **name**. On connect, and whenever sources or filters change,
+  the app reads `GetSourceFilterList` for every input and scene (one batch) and
+  indexes which sources carry that name.
+- Hide and show send `SetSourceFilterEnabled` for every one of those sources in
+  a single `RequestBatch`, so OBS applies them together.
+- Inputs that only appear on a plugin canvas are still ordinary OBS inputs, so
+  they are found the same way. Separate game captures per canvas each need a
+  filter of the same name; one shared capture needs one.
+- The scene guard still applies. Scene changes while hidden are ignored (the
+  filter follows the source); turning the filter off by hand in OBS counts as
+  the map closing, like a manual scene change does in scene mode.
+- Changing the hide method or filter while hidden undoes the old hide first.
+
+A Color Correction filter at Opacity 0 over a cover image is the suggested
+setup; any filter works.
+
 ## Set a transition override
 
 `SetCurrentProgramScene` plays whatever transition is active, and the v5 protocol
 has no per-request override. A 300ms fade means 300ms of visible map.
 
 In OBS, right-click **each** of the two scenes → **Transition Override** → `Cut`.
-Do this or the tool will feel sluggish and leak frames.
+Do this or the tool will feel sluggish and leak frames. (Scene mode only.
+Filter mode has no transition.)
 
 ## Which machine does this run on?
 
@@ -167,7 +199,7 @@ sources. Don't do this preemptively.
 ```
 src/main/index.js       app lifecycle, IPC, state push to renderer
 src/main/controller.js  the state machine (hotkey -> OBS)
-src/main/obs.js         websocket 5 client, scene cache, backoff reconnect
+src/main/obs.js         websocket 5 client, scene + filter caches, backoff reconnect
 src/main/hotkey.js      global hook, arm/disarm, rebind capture, app filter hook
 src/main/foreground.js  focused app's exe name via Win32 (koffi)
 src/main/store.js       JSON settings + DPAPI-encrypted password
@@ -175,6 +207,7 @@ src/renderer/           UI
 test/controller.test.js    hold + toggle state machine
 test/reconnect.test.js     OBS client reconnect behaviour
 test/hotkey-store.test.js  app filter, Esc, settings migration
+test/obs-filter.test.js    filter index, batched filter switching
 ```
 
 ## License

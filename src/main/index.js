@@ -52,6 +52,8 @@ function snapshot() {
       password: s.password,
       liveScene: s.liveScene,
       privacyScene: s.privacyScene,
+      hideMethod: s.hideMethod,
+      filterName: s.filterName,
       requireLiveScene: s.requireLiveScene,
       releaseDelayMs: s.releaseDelayMs,
       activeSystem: s.activeSystem,
@@ -61,6 +63,8 @@ function snapshot() {
     status,
     scenes: obs ? obs.scenes : [],
     currentScene: obs ? obs.currentScene : null,
+    filterNames: obs ? obs.filterNames : [],
+    filterEnabled: obs ? obs.filterEnabled : null,
     capturing: hotkey && hotkey.capturing ? captureTarget : null,
     detecting: detecting ? { system: detecting.system, secondsLeft: Math.max(0, Math.ceil((detecting.until - Date.now()) / 1000)) } : null,
     foreground: { available: foreground.available(), error: foreground.loadError() },
@@ -107,6 +111,8 @@ function wire() {
   });
   obs.on('scenes', push);
   obs.on('scene', push);
+  obs.on('filters', push);
+  obs.on('filter', push);
   obs.on('log', log);
   obs.on('connected', () => log('Connected to OBS.'));
 
@@ -139,6 +145,7 @@ function wire() {
 
   const s = store.get();
 
+  obs.watchFilter(s.filterName);
   obs.configure(s.address, s.password);
   obs.connect();
 }
@@ -236,7 +243,19 @@ function registerIpc() {
         clean[sys] = { ...clean[sys], apps: foreground.normaliseApps(clean[sys].apps) };
       }
     }
+    const before = store.get();
+    // Changing how or what we hide mid-hide would leave the old target stuck
+    // hidden. Undo it under the old settings first.
+    const retarget =
+      ('hideMethod' in clean && clean.hideMethod !== before.hideMethod) ||
+      ('filterName' in clean && clean.filterName !== before.filterName) ||
+      ('privacyScene' in clean && clean.privacyScene !== before.privacyScene);
+    if (retarget) controller.cancel();
     const after = store.patch(clean);
+    obs.watchFilter(after.filterName);
+    if ('hideMethod' in clean && clean.hideMethod !== before.hideMethod) {
+      log(after.hideMethod === 'filter' ? 'Hide method: toggle filter.' : 'Hide method: switch scene.');
+    }
     obs.configure(after.address, after.password);
     push();
     return snapshot();

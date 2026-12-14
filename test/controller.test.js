@@ -13,6 +13,20 @@ function harness(overrides = {}) {
     obs.currentScene = n;
     return Promise.resolve(true);
   };
+  // Filter method: two sources carry the filter, like a native horizontal
+  // capture plus a separate SE Live vertical capture.
+  obs.filterTargets = [
+    { source: 'Game Capture', enabled: false },
+    { source: 'Vertical Game Capture', enabled: false },
+  ];
+  Object.defineProperty(obs, 'filterEnabled', {
+    get: () => (obs.filterTargets.length ? obs.filterTargets.some((t) => t.enabled) : null),
+  });
+  obs.setFilter = (on) => {
+    calls.push(on ? 'filter:on' : 'filter:off');
+    for (const t of obs.filterTargets) t.enabled = on;
+    return Promise.resolve(true);
+  };
 
   const hotkey = new EventEmitter();
   hotkey._down = false;
@@ -377,6 +391,102 @@ function check(name, cond, extra) {
     check('still active', h.c.active === true);
     h.obs.emit('scene', '[Scene] Live Panel', { refresh: true });
     check('refresh re-read ignored too', h.c.active === true);
+  }
+
+  const FILTER = { hideMethod: 'filter', filterName: 'Map Hide' };
+
+  console.log('\n28. filter hold: on at press, off after release delay, no scene switches');
+  {
+    const h = harness(FILTER);
+    h.hotkey.press();
+    check('filter on immediately', h.calls[0] === 'filter:on', h.calls.join(','));
+    check('both canvases covered', h.obs.filterTargets.every((t) => t.enabled));
+    h.hotkey.release();
+    check('still on during release delay', h.calls.length === 1);
+    await sleep(160);
+    check('filter off', h.calls[1] === 'filter:off', h.calls.join(','));
+    check('never touched scenes', !h.calls.some((c) => c.startsWith('[')), h.calls.join(','));
+    check('idle', h.c.active === false);
+  }
+
+  console.log('\n29. filter toggle: press hides, press shows');
+  {
+    const h = harness({ ...TOGGLE, ...FILTER });
+    h.hotkey.press(); h.hotkey.release();
+    check('on', h.calls.join(',') === 'filter:on', h.calls.join(','));
+    h.hotkey.press(); h.hotkey.release();
+    await sleep(160);
+    check('off', h.calls.join(',') === 'filter:on,filter:off', h.calls.join(','));
+  }
+
+  console.log('\n30. filter mode ignores scene changes while hidden');
+  {
+    const h = harness({ ...TOGGLE, ...FILTER });
+    h.hotkey.press(); h.hotkey.release();
+    h.c._lastSentAt = 0;
+    h.obs.currentScene = '[Scene] Other';
+    h.obs.emit('scene', '[Scene] Other');
+    check('still active', h.c.active === true);
+  }
+
+  console.log('\n31. filter turned off in OBS resets toggle state');
+  {
+    const h = harness({ ...TOGGLE, ...FILTER });
+    h.hotkey.press(); h.hotkey.release();
+    h.c._lastSentAt = 0;
+    for (const t of h.obs.filterTargets) t.enabled = false;
+    h.obs.emit('filter', false);
+    check('no longer active', h.c.active === false);
+    h.hotkey.press();
+    check('next press hides again', h.c.active && h.calls[h.calls.length - 1] === 'filter:on', h.calls.join(','));
+  }
+
+  console.log('\n32. filter mode with no source carrying the filter does nothing');
+  {
+    const h = harness(FILTER);
+    h.obs.filterTargets = [];
+    h.hotkey.press();
+    check('no calls', h.calls.length === 0, h.calls.join(','));
+    check('not active', h.c.active === false);
+    check('logged why', h.logs.some((l) => l.includes('No source in OBS has a filter named')), h.logs.join(' | '));
+  }
+
+  console.log('\n33. filter mode honours the live scene guard');
+  {
+    const h = harness(FILTER);
+    h.obs.currentScene = '[Scene] BRB';
+    h.hotkey.press();
+    check('no calls', h.calls.length === 0, h.calls.join(','));
+  }
+
+  console.log('\n34. filter restore missed while offline is applied on reconnect');
+  {
+    const h = harness(FILTER);
+    h.hotkey.press();
+    h.obs.connected = false;
+    h.hotkey.release();
+    await sleep(160);
+    check('nothing sent offline', h.calls.join(',') === 'filter:on', h.calls.join(','));
+    h.obs.connected = true;
+    h.obs.emit('connected');
+    check('filter off after reconnect', h.calls[h.calls.length - 1] === 'filter:off', h.calls.join(','));
+  }
+
+  console.log('\n35. filter resync turns off a stuck filter');
+  {
+    const h = harness({ ...TOGGLE, ...FILTER });
+    h.obs.filterTargets[1].enabled = true; // stuck on the vertical only
+    h.c.resync();
+    check('filter off', h.calls.join(',') === 'filter:off', h.calls.join(','));
+    check('not active', h.c.active === false);
+  }
+
+  console.log('\n36. filter shutdown restore');
+  {
+    const h = harness(FILTER);
+    h.hotkey.press();
+    await h.c.restoreForShutdown();
+    check('filter off on quit', h.calls[h.calls.length - 1] === 'filter:off', h.calls.join(','));
   }
 
   console.log(`\n${pass} passed, ${fail} failed\n`);

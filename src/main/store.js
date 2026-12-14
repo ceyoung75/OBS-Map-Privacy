@@ -7,6 +7,11 @@ const DEFAULTS = {
   password: '',
   liveScene: '',
   privacyScene: '',
+  // 'scene' switches to privacyScene. 'filter' turns on filterName on every
+  // source that has it -- needed when a second canvas (SE Live / Aitum
+  // vertical) shows the game, since a scene switch only moves the main canvas.
+  hideMethod: 'scene',
+  filterName: '',
   requireLiveScene: true,
   releaseDelayMs: 100,
   // Which system is armed: 'hold', 'toggle', or null for neither. Only one at a
@@ -56,6 +61,7 @@ function merge(base, partial) {
     if (partial && partial[sys]) out[sys] = { ...base[sys], ...partial[sys] };
   }
   if (!['hold', 'toggle'].includes(out.activeSystem)) out.activeSystem = null;
+  if (out.hideMethod !== 'filter') out.hideMethod = 'scene';
   return out;
 }
 

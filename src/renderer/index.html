@@ -36,25 +36,54 @@
       </section>
 
       <section>
-        <h2>Scenes</h2>
+        <h2>How to hide</h2>
+        <div class="method">
+          <label class="method-option">
+            <input type="radio" name="hideMethod" value="scene" id="methodScene" />
+            <span>
+              <strong>Switch scene</strong>
+              <small>Swap to a privacy scene. One canvas only.</small>
+            </span>
+          </label>
+          <label class="method-option">
+            <input type="radio" name="hideMethod" value="filter" id="methodFilter" />
+            <span>
+              <strong>Toggle filter</strong>
+              <small>Turn on a filter on the game capture. Every canvas hides on the same frame (SE Live, Aitum Vertical).</small>
+            </span>
+          </label>
+        </div>
+
         <div class="row">
           <label class="field">
             <span>Live scene</span>
             <select id="liveScene"></select>
           </label>
-          <label class="field">
+          <label class="field" id="privacyField">
             <span>Privacy scene</span>
             <select id="privacyScene"></select>
+          </label>
+          <label class="field" id="filterField">
+            <span>Filter name</span>
+            <select id="filterName"></select>
+            <small id="filterNote"></small>
           </label>
         </div>
         <label class="check">
           <input id="requireLiveScene" type="checkbox" />
           <span>Only activate while the live scene is the active scene in OBS</span>
         </label>
-        <p class="hint">
+        <p class="hint" id="sceneHint">
           Set a <strong>Transition Override of Cut</strong> on both scenes in OBS
           (right-click the scene &rarr; Transition Override), or the configured
           transition will play on every press.
+        </p>
+        <p class="hint" id="filterHint">
+          Add a filter with the same name to every game capture that shows the
+          map, on each canvas, and leave it <strong>off</strong>. A Color
+          Correction filter at Opacity 0 with a cover image below the capture
+          works well. If both canvases use the same capture source, one filter
+          covers both.
         </p>
       </section>
 

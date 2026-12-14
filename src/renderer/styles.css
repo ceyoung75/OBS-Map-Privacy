@@ -343,6 +343,53 @@ button.detecting {
   grid-template-columns: 1fr 1fr 1fr;
 }
 
+.method {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.method-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.method-option:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--panel-2);
+}
+
+.method-option input {
+  margin-top: 3px;
+}
+
+.method-option strong {
+  display: block;
+  font-size: 13px;
+}
+
+.method-option small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.field small.warn {
+  color: var(--warn);
+}
+
+[hidden] {
+  display: none !important;
+}
+
 button:disabled {
   opacity: 0.45;
   cursor: default;

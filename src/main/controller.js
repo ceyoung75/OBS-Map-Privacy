@@ -10,12 +10,22 @@ const EventEmitter = require('events');
  *           opens the map and the same key closes it. Escape also closes,
  *           when escCloses is on, because most games close the map on Esc.
  *
- * States: idle -> active (privacy scene showing) -> releasing (release delay
- * running, still on privacy) -> idle.
+ * Two ways to hide (settings.hideMethod):
  *
- * Everything on the keydown path is synchronous. The return scene comes from the
- * cached program scene rather than a GetCurrentProgramScene call, so there is no
- * await between "key went down" and "switch the scene".
+ *   scene   Switch the program scene to the privacy scene, then back. Only the
+ *           main canvas follows, so a second canvas (SE Live, Aitum Vertical,
+ *           OBS multi-canvas) catches up late and leaks a few frames.
+ *   filter  Enable a named filter on every source that has it, then disable
+ *           it. A filter belongs to the source, so every scene and every canvas
+ *           showing that source changes on the same frame. Separate game
+ *           captures per canvas each carry a filter of the same name.
+ *
+ * States: idle -> active (hidden) -> releasing (release delay running, still
+ * hidden) -> idle.
+ *
+ * Everything on the keydown path is synchronous. The return scene and filter
+ * state come from caches rather than a round trip to OBS, so there is no await
+ * between "key went down" and "hide it".
  */
 class Controller extends EventEmitter {
   constructor(obs, hotkey, store) {
@@ -28,7 +38,8 @@ class Controller extends EventEmitter {
     this.returnScene = null;
     this._releaseTimer = null;
     this._maxHoldTimer = null;
-    // A restore that ran while the socket was down, so OBS never got it.
+    // A restore that ran while the socket was down, so OBS never got it. A scene
+    // name in scene mode, true in filter mode.
     this._pendingRestore = null;
 
     hotkey.on('press', () => this._onPress());
@@ -42,13 +53,17 @@ class Controller extends EventEmitter {
 
     obs.on('connected', () => this._onReconnected());
 
-    // Someone switched scenes in OBS while we were hiding. In toggle mode that
-    // is the manual fix for a desync, so stop tracking the map as open rather
-    // than fighting it -- otherwise the next press "closes" a map that the
-    // user has already dealt with, and the inversion carries on.
+    // Someone switched scenes (or flipped the filter) in OBS while we were
+    // hiding. In toggle mode that is the manual fix for a desync, so stop
+    // tracking the map as open rather than fighting it -- otherwise the next
+    // press "closes" a map that the user has already dealt with, and the
+    // inversion carries on.
     this._lastSentAt = 0;
     obs.on('scene', (name, info) => {
       if (!(info && info.refresh)) this._onSceneChanged(name);
+    });
+    obs.on('filter', (enabled, info) => {
+      if (!(info && info.refresh)) this._onFilterChanged(enabled);
     });
   }
 
@@ -60,6 +75,56 @@ class Controller extends EventEmitter {
     return this._settings().activeSystem === 'toggle' ? 'toggle' : 'hold';
   }
 
+  get method() {
+    return this._settings().hideMethod === 'filter' ? 'filter' : 'scene';
+  }
+
+  /** Null when the hide target is configured, else a reason to log. */
+  _targetProblem(s) {
+    if (this.method === 'filter') {
+      if (!s.filterName) return 'No filter selected.';
+      if (this.obs.connected && !this.obs.filterTargets.length) {
+        return `No source in OBS has a filter named "${s.filterName}".`;
+      }
+      return null;
+    }
+    return s.privacyScene ? null : 'No privacy scene selected.';
+  }
+
+  /** Whether OBS is currently showing the hidden state, from the caches. */
+  _hiddenInObs() {
+    if (this.method === 'filter') return this.obs.filterEnabled === true;
+    return this.obs.currentScene === this._settings().privacyScene;
+  }
+
+  _hide() {
+    this._sent();
+    if (this.method === 'filter') {
+      this.obs.setFilter(true);
+    } else {
+      this.obs.setScene(this._settings().privacyScene);
+    }
+  }
+
+  /** Undo the hide. Returns false when there was nothing to go back to. */
+  _show(scene) {
+    if (this.method === 'filter') {
+      this._sent();
+      this.obs.setFilter(false);
+      return true;
+    }
+    if (!scene) return false;
+    this._sent();
+    this.obs.setScene(scene);
+    return true;
+  }
+
+  _hiddenLabel(s) {
+    return this.method === 'filter'
+      ? `filter "${s.filterName}" on ${this.obs.filterTargets.map((t) => `"${t.source}"`).join(', ')}`
+      : `"${s.privacyScene}"`;
+  }
+
   _onPress() {
     const s = this._settings();
 
@@ -69,14 +134,15 @@ class Controller extends EventEmitter {
       return;
     }
 
-    if (!s.privacyScene) {
-      this.emit('log', 'No privacy scene selected.');
+    const problem = this._targetProblem(s);
+    if (problem) {
+      this.emit('log', problem);
       return;
     }
 
-    // Re-press during the release delay: we are still showing the privacy
-    // scene, so cancel the pending restore and keep the stashed return scene.
-    // In toggle mode this is the map being reopened straight after a close.
+    // Re-press during the release delay: we are still hidden, so cancel the
+    // pending restore and keep the stashed return scene. In toggle mode this is
+    // the map being reopened straight after a close.
     if (this._releaseTimer) {
       clearTimeout(this._releaseTimer);
       this._releaseTimer = null;
@@ -90,9 +156,9 @@ class Controller extends EventEmitter {
     if (!this.obs.connected) {
       // Hold can just drop it. Toggle can't: the map is now open in game, and
       // forgetting that inverts every press after. Track it and let the
-      // reconnect handler put the privacy scene up.
-      if (this.mode === 'toggle' && s.liveScene) {
-        this.returnScene = s.liveScene;
+      // reconnect handler hide it.
+      if (this.mode === 'toggle' && (this.method === 'filter' || s.liveScene)) {
+        this.returnScene = this.method === 'scene' ? s.liveScene : null;
         this._pendingRestore = null;
         this.active = true;
         this._armMaxHold();
@@ -111,18 +177,21 @@ class Controller extends EventEmitter {
       return;
     }
 
-    this.returnScene = current || s.liveScene || null;
-    if (!this.returnScene) {
-      this.emit('log', 'Ignored: no scene to return to.');
-      return;
+    if (this.method === 'scene') {
+      this.returnScene = current || s.liveScene || null;
+      if (!this.returnScene) {
+        this.emit('log', 'Ignored: no scene to return to.');
+        return;
+      }
+    } else {
+      this.returnScene = null;
     }
 
     this._pendingRestore = null;
     this.active = true;
-    this._sent();
-    this.obs.setScene(s.privacyScene);
+    this._hide();
     this._armMaxHold();
-    this.emit('log', `Hidden -> "${s.privacyScene}"`);
+    this.emit('log', `Hidden -> ${this._hiddenLabel(s)}`);
     this.emit('state');
   }
 
@@ -159,13 +228,13 @@ class Controller extends EventEmitter {
     this.returnScene = null;
     this._clearMaxHold();
 
-    if (scene) {
-      if (this.obs.connected) {
-        this._sent();
-        this.obs.setScene(scene);
-      } else {
-        this._pendingRestore = scene;
-      }
+    if (this.method === 'filter') {
+      if (this.obs.connected) this._show();
+      else this._pendingRestore = true;
+      if (!quiet) this.emit('log', 'Shown -> filter off');
+    } else if (scene) {
+      if (this.obs.connected) this._show(scene);
+      else this._pendingRestore = scene;
       if (!quiet) this.emit('log', `Shown -> "${scene}"`);
     }
     this.emit('state');
@@ -175,11 +244,9 @@ class Controller extends EventEmitter {
     this._lastSentAt = Date.now();
   }
 
-  _onSceneChanged(name) {
-    if (!this.active || !name) return;
-    const s = this._settings();
-    if (name === s.privacyScene) return;
-    // Our own switches echo back as events, sometimes late. Ignore anything
+  /** The hide was undone from inside OBS: drop our open-map state. */
+  _externallyClosed(why) {
+    // Our own changes echo back as events, sometimes late. Ignore anything
     // arriving shortly after we sent one.
     if (Date.now() - this._lastSentAt < 1500) return;
 
@@ -191,37 +258,46 @@ class Controller extends EventEmitter {
     this.active = false;
     this.returnScene = null;
     this.hotkey.forceRelease();
-    this.emit('log', `Scene changed to "${name}" in OBS -- map treated as closed.`);
+    this.emit('log', `${why} -- map treated as closed.`);
     this.emit('state');
   }
 
-  _onReconnected() {
-    const s = this._settings();
+  _onSceneChanged(name) {
+    // In filter mode scene changes are the streamer's business: the filter
+    // follows the source into whatever scene they switch to.
+    if (this.method !== 'scene') return;
+    if (!this.active || !name) return;
+    if (name === this._settings().privacyScene) return;
+    this._externallyClosed(`Scene changed to "${name}" in OBS`);
+  }
 
+  _onFilterChanged(enabled) {
+    if (this.method !== 'filter') return;
+    if (!this.active || enabled) return;
+    this._externallyClosed('Filter turned off in OBS');
+  }
+
+  _onReconnected() {
     if (this.active) {
       // Hold: the key is no longer down, so the restore was lost in the gap.
       if (this.mode === 'hold' && !this.hotkey.isDown) {
-        this.emit('log', 'Reconnected while hidden -- restoring live scene.');
+        this.emit('log', 'Reconnected while hidden -- restoring.');
         this._restore(true);
         return;
       }
       // Still meant to be hidden (key held, or toggle map open). Make sure OBS
       // agrees, in case the hide itself was the request that got lost.
-      if (s.privacyScene && this.obs.currentScene !== s.privacyScene) {
-        this._sent();
-        this.obs.setScene(s.privacyScene);
-      }
+      if (!this._targetProblem(this._settings()) && !this._hiddenInObs()) this._hide();
       return;
     }
 
     const pending = this._pendingRestore;
     this._pendingRestore = null;
-    // Only undo the privacy scene. If someone switched scenes in OBS meanwhile,
+    // Only undo our own hide. If someone switched scenes in OBS meanwhile,
     // leave their choice alone.
-    if (pending && this.obs.currentScene === s.privacyScene) {
+    if (pending && this._hiddenInObs()) {
       this.emit('log', 'Reconnected -- applying the restore that was missed.');
-      this._sent();
-      this.obs.setScene(pending);
+      this._show(typeof pending === 'string' ? pending : null);
     }
   }
 
@@ -238,7 +314,7 @@ class Controller extends EventEmitter {
 
     // Hold: alt-tabbing mid-hold can eat the keyup. Toggle: the game can close
     // the map on its own (death, menus), and we never hear about it. Either
-    // way, without this the privacy scene stays up live indefinitely.
+    // way, without this the stream stays hidden indefinitely.
     this._maxHoldTimer = setTimeout(() => {
       this._maxHoldTimer = null;
       this.emit('log', `Max hide time (${ms}ms) exceeded -- forcing restore.`);
@@ -279,36 +355,37 @@ class Controller extends EventEmitter {
       return;
     }
 
-    if (!s.privacyScene) return;
-    const current = this.obs.currentScene;
+    if (this._targetProblem(s)) return;
 
-    // Stuck on the privacy scene while we think the map is closed: the stream
-    // is visibly hidden, so the fix is to show it.
-    if (current === s.privacyScene) {
-      if (s.liveScene) {
+    // Stuck hidden while we think the map is closed: the stream is visibly
+    // hidden, so the fix is to show it.
+    if (this._hiddenInObs()) {
+      if (this.method === 'filter') {
+        this.emit('log', 'Resync: filter was stuck on -- turning it off.');
+        this._show();
+      } else if (s.liveScene) {
         this.emit('log', 'Resync: privacy scene was stuck up -- showing live.');
-        this._sent();
-        this.obs.setScene(s.liveScene);
+        this._show(s.liveScene);
       }
       return;
     }
 
-    this.returnScene = current || s.liveScene || null;
-    if (!this.returnScene) return;
+    if (this.method === 'scene') {
+      this.returnScene = this.obs.currentScene || s.liveScene || null;
+      if (!this.returnScene) return;
+    }
     this.active = true;
     this._pendingRestore = null;
-    if (this.obs.connected) {
-      this._sent();
-      this.obs.setScene(s.privacyScene);
-    }
+    if (this.obs.connected) this._hide();
     this._armMaxHold();
     this.emit('log', 'Resync: treating the map as open.');
     this.emit('state');
   }
 
   /**
-   * Show the live scene now, skipping the release delay. Used when the armed
-   * system changes or everything is disarmed, so the scene isn't stranded.
+   * Show the stream now, skipping the release delay. Used when the armed system
+   * or the hide method changes, or everything is disarmed, so nothing is
+   * stranded hidden.
    */
   cancel() {
     if (this._releaseTimer) {
@@ -331,13 +408,12 @@ class Controller extends EventEmitter {
     const scene = this.returnScene;
     this.active = false;
     this.returnScene = null;
+    if (!this.obs.connected) return;
 
-    if (scene && this.obs.connected) {
-      await Promise.race([
-        this.obs.setScene(scene),
-        new Promise((r) => setTimeout(r, 1500)),
-      ]);
-    }
+    let undo = null;
+    if (this.method === 'filter') undo = this.obs.setFilter(false);
+    else if (scene) undo = this.obs.setScene(scene);
+    if (undo) await Promise.race([undo, new Promise((r) => setTimeout(r, 1500))]);
   }
 
   snapshot() {
@@ -346,6 +422,7 @@ class Controller extends EventEmitter {
       releasing: this._releaseTimer !== null,
       returnScene: this.returnScene,
       mode: this.mode,
+      method: this.method,
     };
   }
 }
