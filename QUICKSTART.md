@@ -101,6 +101,8 @@ canvas showing that capture hides on the same frame.
    `Map Hide` in **Filter name**. The note under it lists every source it found
    with that filter. Check both your horizontal and vertical captures are there.
 
+   ![Toggle filter selected, Map Hide found on Game Capture and Vertical Game Capture](https://raw.githubusercontent.com/ceyoung75/OBS-Map-Privacy/main/docs/hide-filter.png)
+
 You still pick a **Live scene**, so the key does nothing on BRB or Starting
 Soon. No transition override is needed in this mode.
 

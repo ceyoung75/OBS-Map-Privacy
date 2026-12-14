@@ -24,7 +24,7 @@ Two systems, one armed at a time:
 Arming one disarms the other, so a key bound in both can never fight over the
 scene.
 
-<p align="center"><img src="docs/screenshot.png" alt="OBS Map Privacy window: connection, scenes, timing, and the Hold and Toggle systems" width="500"></p>
+<p align="center"><img src="docs/screenshot.png" alt="OBS Map Privacy window: connection, how to hide (Toggle filter selected), timing, and the Hold and Toggle systems" width="500"></p>
 
 Talks to OBS over the built-in obs-websocket **5** server (OBS 28+), so it works
 whether OBS runs on the gaming PC or a separate streaming PC.
@@ -86,7 +86,10 @@ The exe is unsigned, so SmartScreen will warn on first run.
    then press Enter (or click away) to connect. Typing saves as you go but does
    not reconnect on every keystroke — that would drop a live socket mid-type.
    Scene dropdowns populate once connected.
-3. Pick the live scene and the privacy scene.
+3. Under **How to hide**, pick **Switch scene** (then the live and privacy
+   scenes) or **Toggle filter** (then the live scene and a filter name). Use
+   Toggle filter if you also stream a vertical canvas. See
+   [Toggle filter mode](#toggle-filter-mode).
 4. On the **Hold** card, click **Rebind** and press `G`. On the **Toggle**
    card, click **Rebind** and press `M`. Then click **Arm** on the one for the
    game you're playing.
@@ -103,6 +106,13 @@ with Windows DPAPI, scoped to your user account — copying `settings.json` to
 another machine will not carry it over.
 
 ## Toggle filter mode
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/hide-scene.png" alt="How to hide set to Switch scene, with live and privacy scene dropdowns" width="420"><br><sub>Switch scene: main canvas only</sub></td>
+    <td align="center"><img src="docs/hide-filter.png" alt="How to hide set to Toggle filter, with a Map Hide filter found on Game Capture and Vertical Game Capture" width="420"><br><sub>Toggle filter: every canvas, same frame</sub></td>
+  </tr>
+</table>
 
 `SetCurrentProgramScene` only moves the main canvas. A second canvas (SE Live,
 Aitum Vertical) switches its own scene later, if at all, which leaks a few
