@@ -8,7 +8,10 @@ Windows only. Works with OBS 28 or newer.
 
 ## 1. Run it
 
-Download `OBS-Map-Privacy-2.2.0.exe` and double-click it. Nothing to install.
+Download the exe from the
+[releases page](https://github.com/ceyoung75/OBS-Map-Privacy/releases) and
+double-click it. The latest release is the stable one. If you also stream a
+vertical canvas, use the **2.2.0 beta** (see *Using a vertical canvas* below). Nothing to install.
 
 Windows will probably show **"Windows protected your PC"**, because the app is
 not code-signed. Click **More info**, then **Run anyway**. You only need to do
@@ -79,6 +82,9 @@ switch. If your map is still visible for a moment after you close it, raise
 **Release delay** (300 ms works well).
 
 ## Using a vertical canvas (SE Live / Aitum Vertical)
+
+> **Beta:** this needs the 2.2.0 pre-release, and Toggle filter mode may still
+> change. If something looks off, open an issue on GitHub with a short clip.
 
 Switching scenes only changes your main (horizontal) canvas. Your vertical
 canvas has its own scenes and catches up a fraction of a second later, long

@@ -1,7 +1,9 @@
 # OBS Map Privacy
 
 **[Download the latest release](https://github.com/ceyoung75/OBS-Map-Privacy/releases/latest)**
-(Windows, portable exe, no install). Setup steps are in
+(Windows, portable exe, no install). Stream a vertical canvas too? Try the
+**[2.2.0 beta](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.2.0)**
+with Toggle filter mode. Setup steps are in
 [QUICKSTART.md](QUICKSTART.md). The rest of this README is for building and
 contributing.
 
@@ -10,7 +12,7 @@ Two ways to hide:
 
 - **Switch scene**: swap to a privacy scene, then back. Simple, but only the
   main canvas follows the program scene.
-- **Toggle filter**: turn on a named filter on every source that has it, then
+- **Toggle filter** *(beta, 2.2.0)*: turn on a named filter on every source that has it, then
   off. A filter belongs to the source, so every scene and every canvas showing
   it (native horizontal, SE Live vertical, Aitum Vertical, OBS multi-canvas)
   hides on the same frame. Use this if you stream vertical too.
@@ -106,6 +108,11 @@ with Windows DPAPI, scoped to your user account — copying `settings.json` to
 another machine will not carry it over.
 
 ## Toggle filter mode
+
+> **Beta.** Toggle filter mode ships in the
+> [2.2.0 pre-release](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.2.0)
+> and may still change. Bug reports and clips from SE Live / Aitum Vertical
+> setups are welcome in [Issues](https://github.com/ceyoung75/OBS-Map-Privacy/issues).
 
 <table>
   <tr>

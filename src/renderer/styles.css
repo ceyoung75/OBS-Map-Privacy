@@ -374,6 +374,21 @@ button.detecting {
   font-size: 13px;
 }
 
+.beta {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--warn);
+  color: #14161a;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
 .method-option small {
   display: block;
   margin-top: 2px;
