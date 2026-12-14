@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'" />
+    <title>OBS Map Privacy</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span id="dot" class="dot"></span>
+        <h1>OBS Map Privacy</h1>
+      </div>
+      <div class="header-right">
+        <span id="statusText" class="status">Idle</span>
+        <button id="reconnect" class="ghost">Reconnect</button>
+      </div>
+    </header>
+
+    <main>
+      <section>
+        <h2>Connection</h2>
+        <div class="row">
+          <label class="field">
+            <span>Address</span>
+            <input id="address" type="text" spellcheck="false" placeholder="127.0.0.1:4455" />
+            <small>Port 4455 by default. Press Enter to connect.</small>
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="password" type="password" spellcheck="false" />
+            <small id="encNote"></small>
+          </label>
+        </div>
+      </section>
+
+      <section>
+        <h2>Scenes</h2>
+        <div class="row">
+          <label class="field">
+            <span>Live scene</span>
+            <select id="liveScene"></select>
+          </label>
+          <label class="field">
+            <span>Privacy scene</span>
+            <select id="privacyScene"></select>
+          </label>
+        </div>
+        <label class="check">
+          <input id="requireLiveScene" type="checkbox" />
+          <span>Only activate while the live scene is the active scene in OBS</span>
+        </label>
+        <p class="hint">
+          Set a <strong>Transition Override of Cut</strong> on both scenes in OBS
+          (right-click the scene &rarr; Transition Override), or the configured
+          transition will play on every press.
+        </p>
+      </section>
+
+      <section>
+        <h2>Timing</h2>
+        <div class="row three">
+          <label class="field">
+            <span>Release delay (ms)</span>
+            <input id="releaseDelayMs" type="number" min="0" max="5000" step="10" />
+            <small>Stay hidden this long after the key is released (Hold) or pressed again (Toggle).</small>
+          </label>
+          <label class="field">
+            <span>Max hold (ms) &middot; Hold</span>
+            <input id="holdMaxHold" type="number" min="0" max="3600000" step="1000" />
+            <small>Force-restore if the key-up is ever missed. 0 disables.</small>
+          </label>
+          <label class="field">
+            <span>Max hide (ms) &middot; Toggle</span>
+            <input id="toggleMaxHold" type="number" min="0" max="3600000" step="1000" />
+            <small>Force-restore if the game closed the map on its own. 0 disables.</small>
+          </label>
+        </div>
+      </section>
+
+      <section>
+        <h2>Systems</h2>
+        <p class="hint top">Arm one at a time. Arming one disarms the other, so the two keys never fight over the scene.</p>
+        <div class="systems">
+          <div class="system" id="holdCard">
+            <div class="system-head">
+              <div>
+                <h3>Hold</h3>
+                <p>Hide while the key is held. Rust&rsquo;s hold-G map.</p>
+              </div>
+              <button id="holdArm" class="primary">Arm</button>
+            </div>
+            <div class="bind-row">
+              <div id="holdKey" class="key-display">Not bound</div>
+              <button id="holdRebind" class="ghost">Rebind</button>
+            </div>
+            <label class="field">
+              <span>Only in these apps</span>
+              <div class="inline">
+                <input id="holdApps" type="text" spellcheck="false" placeholder="Any app" />
+                <button id="holdDetect" class="ghost">Detect</button>
+              </div>
+              <small>Comma-separated exe names. Empty fires from every app.</small>
+            </label>
+          </div>
+          <div class="system" id="toggleCard">
+            <div class="system-head">
+              <div>
+                <h3>Toggle</h3>
+                <p>Press to hide, press again to show. Map keys that open and close.</p>
+              </div>
+              <button id="toggleArm" class="primary">Arm</button>
+            </div>
+            <div class="bind-row">
+              <div id="toggleKey" class="key-display">Not bound</div>
+              <button id="toggleRebind" class="ghost">Rebind</button>
+            </div>
+            <label class="field">
+              <span>Only in these apps</span>
+              <div class="inline">
+                <input id="toggleApps" type="text" spellcheck="false" placeholder="Any app" />
+                <button id="toggleDetect" class="ghost">Detect</button>
+              </div>
+              <small>Comma-separated exe names. Empty fires from every app.</small>
+            </label>
+            <label class="field">
+              <span>Resync key</span>
+              <div class="inline">
+                <div id="resyncKey" class="key-display">Not bound</div>
+                <button id="resyncRebind" class="ghost">Rebind</button>
+                <button id="resyncNow" class="ghost">Resync</button>
+              </div>
+              <small>Out of sync? Press this once. Pick a key the game doesn&rsquo;t use.</small>
+            </label>
+            <label class="check">
+              <input id="toggleEsc" type="checkbox" />
+              <span>Esc also closes the map</span>
+            </label>
+          </div>
+        </div>
+        <p id="fgNote" class="hint"></p>
+        <p class="hint">Keys still pass through to the game.</p>
+      </section>
+
+      <section>
+        <h2>Activity</h2>
+        <pre id="log" class="log"></pre>
+      </section>
+    </main>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

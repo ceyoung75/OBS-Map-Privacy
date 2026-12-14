@@ -1,0 +1,180 @@
+# OBS Map Privacy
+
+**[Download the latest release](https://github.com/ceyoung75/OBS-Map-Privacy/releases/latest)**
+(Windows, portable exe, no install). Setup steps are in
+[QUICKSTART.md](QUICKSTART.md). The rest of this README is for building and
+contributing.
+
+Swaps OBS to a privacy scene while your map is open, so stream snipers never
+see it. Two systems, one armed at a time:
+
+- **Hold**: hide while the key is held, show on release. Rust's hold-`G` map.
+- **Toggle**: first press hides, next press shows. For games where `M` opens
+  the map and `M` closes it again.
+
+Arming one disarms the other, so a key bound in both can never fight over the
+scene.
+
+Talks to OBS over the built-in obs-websocket **5** server (OBS 28+), so it works
+whether OBS runs on the gaming PC or a separate streaming PC.
+
+## Building from source
+
+Needs Node.js 20+ on Windows.
+
+```bash
+npm install
+```
+
+Run it:
+
+```bash
+npm start
+```
+
+Tests (the controller state machine — press/release, delays, guards, fail-safes):
+
+```bash
+npm test
+```
+
+Portable exe — output is `dist/OBS-Map-Privacy-2.1.1.exe` (~71 MB, self-contained,
+extracts to `%TEMP%` at launch):
+
+```bash
+npm run dist
+```
+
+### If the build fails
+
+**"Could not find any Visual Studio installation"** — electron-builder runs
+`@electron/rebuild` on native deps by default. `uiohook-napi` and `koffi` are
+N-API and ship prebuilds, so they need no rebuild; `"npmRebuild": false` in the build config
+already disables this. Don't install Visual Studio for it.
+
+**"Cannot create symbolic link ... libcrypto.dylib"** — electron-builder's
+`winCodeSign` bundle contains macOS symlinks, and Windows refuses to create them
+without Developer Mode or elevation. Nothing in a Windows build uses those files.
+Prime the cache by hand and rebuild:
+
+```bash
+node_modules/7zip-bin/win/x64/7za.exe x "$LOCALAPPDATA/electron-builder/Cache/winCodeSign/<id>.7z" "-o$LOCALAPPDATA/electron-builder/Cache/winCodeSign/winCodeSign-2.6.0" -y
+```
+
+It exits 2 on those two symlinks; everything else, including `signtool.exe`,
+extracts fine and the build then succeeds.
+
+The exe is unsigned, so SmartScreen will warn on first run.
+
+## Setup
+
+1. **OBS** → Tools → WebSocket Server Settings. Enable the server, note the port
+   (**4455** by default — the old 4.9 plugin used 4444) and password. The 4.9
+   compat plugin can be uninstalled.
+2. Enter the address as `host:port`, e.g. `127.0.0.1:4455` (the default, for OBS on the same PC) or `192.168.1.50:4455` for OBS on another machine, and the password,
+   then press Enter (or click away) to connect. Typing saves as you go but does
+   not reconnect on every keystroke — that would drop a live socket mid-type.
+   Scene dropdowns populate once connected.
+3. Pick the live scene and the privacy scene.
+4. On the **Hold** card, click **Rebind** and press `G`. On the **Toggle**
+   card, click **Rebind** and press `M`. Then click **Arm** on the one for the
+   game you're playing.
+5. Optional but recommended: click **Detect** on each card, then click into the
+   game within 5 seconds. Its exe is added to **Only in these apps**, so the key
+   is ignored in Discord, a browser or chat. You can also type exe names,
+   comma-separated (`RustClient.exe`). Empty means every app.
+
+Upgrading from 1.x: the old key, armed state and max hold carry over to the Hold
+system automatically.
+
+Settings save immediately and re-arm on next launch. The password is encrypted
+with Windows DPAPI, scoped to your user account — copying `settings.json` to
+another machine will not carry it over.
+
+## Set a transition override
+
+`SetCurrentProgramScene` plays whatever transition is active, and the v5 protocol
+has no per-request override. A 300ms fade means 300ms of visible map.
+
+In OBS, right-click **each** of the two scenes → **Transition Override** → `Cut`.
+Do this or the tool will feel sluggish and leak frames.
+
+## Which machine does this run on?
+
+The one you play on. It hooks the keyboard locally and talks to OBS over the
+network, so it belongs on the gaming PC even when OBS lives on another box.
+
+## Behaviour notes
+
+- The key **passes through** to the game — `uIOhook` observes, it does not filter.
+- The return scene is captured at keydown, not hardcoded, so it works from any
+  scene when the guard is off.
+- **App filter**: checked on keydown only. A key pressed in the game and
+  released after alt-tabbing still ends the hold. If the focused app can't be
+  read, the key fires anyway: a stray swap beats a leaked map. The first press
+  from an app not on the list is logged, so you can see why nothing happened.
+- **Scene guard** (on by default): only fires when the configured live scene is
+  the active scene, so the hotkey can't yank you off a BRB or intermission scene.
+- **Release delay** (100ms): stays hidden briefly after release, covering the
+  round trip back. Re-pressing during this window cancels the restore.
+- **Max hold** (Hold, 30s): alt-tabbing mid-hold can swallow the key-up. This
+  force-restores rather than stranding you on the privacy scene live.
+- **Max hide** (Toggle, 120s): the game can close the map on its own (death,
+  a menu), and the tool never hears about it. This force-restores so the stream
+  isn't stuck hidden. Set it to the longest you'd ever keep the map open.
+- **Esc closes** (Toggle, on by default): most games close the map on Esc, so
+  Esc while hidden counts as a close.
+- **Toggle out of sync?** Press the **Resync key** (or the Resync button) once.
+  It flips the hide state without the game seeing the map key, so one press
+  fixes it whichever way round it went. Bind it to a key the game doesn't use.
+  Switching scenes by hand in OBS also works: the tool sees it and treats the
+  map as closed.
+- Known desync causes, now handled: a press landing in the gap after a restore
+  was ignored by the scene guard (the scene cache now updates on send); a lost
+  key-up swallowed the next press (a keydown after >1.1s of silence now counts
+  as fresh); a press while OBS was reconnecting was dropped (toggle now
+  remembers it). Still possible: the game closing the map itself, or Max hide
+  restoring while the map is genuinely open. That's what Resync is for.
+- Activity is also written to `%APPDATA%\obs-map-privacy\activity.log`, so a
+  desync can be traced after a session.
+- Switching the armed system, or disarming, restores the live scene at once.
+- Restores on socket loss + reconnect, and on quit. A restore that happened
+  while OBS was unreachable is replayed on reconnect, unless the scene was
+  changed in OBS meanwhile.
+- Single-instance locked — two copies would fight over the scene.
+
+## App filter internals
+
+`src/main/foreground.js` calls `GetForegroundWindow`, `GetWindowThreadProcessId`
+and `QueryFullProcessImageNameW` through `koffi` (an FFI library, no compiler
+needed). It asks only for `PROCESS_QUERY_LIMITED_INFORMATION`, which Windows
+grants even for anti-cheat protected game processes. A lookup takes about a
+microsecond, so it runs synchronously on keydown.
+
+## If you ever catch a leaked frame
+
+The map renders locally the instant you press; the scene switch has to cross the
+network. On a wired LAN that's a few ms against a 16ms frame, so it should be
+invisible. If a VOD ever shows one, add a **Render Delay** filter (~150ms) to the
+game capture source — that pushes the map's appearance on stream behind the
+switch. Cost is A/V sync, correctable with a matching Sync Offset on your audio
+sources. Don't do this preemptively.
+
+## Layout
+
+```
+src/main/index.js       app lifecycle, IPC, state push to renderer
+src/main/controller.js  the state machine (hotkey -> OBS)
+src/main/obs.js         websocket 5 client, scene cache, backoff reconnect
+src/main/hotkey.js      global hook, arm/disarm, rebind capture, app filter hook
+src/main/foreground.js  focused app's exe name via Win32 (koffi)
+src/main/store.js       JSON settings + DPAPI-encrypted password
+src/renderer/           UI
+test/controller.test.js    hold + toggle state machine
+test/reconnect.test.js     OBS client reconnect behaviour
+test/hotkey-store.test.js  app filter, Esc, settings migration
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

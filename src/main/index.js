@@ -1,0 +1,328 @@
+const { app, BrowserWindow, ipcMain } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const store = require('./store');
+const { ObsClient } = require('./obs');
+const { HotkeyListener, labelFor } = require('./hotkey');
+const { Controller } = require('./controller');
+const foreground = require('./foreground');
+
+const SYSTEM_NAMES = { hold: 'Hold', toggle: 'Toggle' };
+
+let win = null;
+let obs = null;
+let hotkey = null;
+let controller = null;
+let quitting = false;
+let captureTarget = null; // 'hold' | 'toggle' | 'toggleResync' while a rebind is waiting
+let logFile = null;
+let detectTimer = null;
+let detecting = null; // { system, until }
+let lastIgnoredExe = null;
+
+let status = { state: 'idle', message: null };
+const logLines = [];
+
+function log(line) {
+  const stamp = new Date().toLocaleTimeString();
+  logLines.unshift(`[${stamp}] ${line}`);
+  if (logLines.length > 100) logLines.pop();
+  // Kept on disk so a desync reported after a session can be traced afterwards.
+  try {
+    if (!logFile) {
+      logFile = path.join(app.getPath('userData'), 'activity.log');
+      // Roll over at ~1 MB.
+      if (fs.existsSync(logFile) && fs.statSync(logFile).size > 1024 * 1024) {
+        fs.renameSync(logFile, logFile + '.old');
+      }
+    }
+    fs.appendFileSync(logFile, `${new Date().toISOString()} ${line}\n`);
+  } catch {
+    // Logging must never break the hotkey path.
+  }
+  push();
+}
+
+function snapshot() {
+  const s = store.get();
+  return {
+    settings: {
+      address: s.address,
+      password: s.password,
+      liveScene: s.liveScene,
+      privacyScene: s.privacyScene,
+      requireLiveScene: s.requireLiveScene,
+      releaseDelayMs: s.releaseDelayMs,
+      activeSystem: s.activeSystem,
+      hold: s.hold,
+      toggle: s.toggle,
+    },
+    status,
+    scenes: obs ? obs.scenes : [],
+    currentScene: obs ? obs.currentScene : null,
+    capturing: hotkey && hotkey.capturing ? captureTarget : null,
+    detecting: detecting ? { system: detecting.system, secondsLeft: Math.max(0, Math.ceil((detecting.until - Date.now()) / 1000)) } : null,
+    foreground: { available: foreground.available(), error: foreground.loadError() },
+    encrypted: store.isEncryptionAvailable(),
+    hold: controller ? controller.snapshot() : { active: false, releasing: false },
+    log: logLines,
+  };
+}
+
+function push() {
+  if (win && !win.isDestroyed()) win.webContents.send('state', snapshot());
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 700,
+    height: 860,
+    show: false,
+    autoHideMenuBar: true,
+    title: 'OBS Map Privacy',
+    backgroundColor: '#14161a',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.once('ready-to-show', () => {
+    win.show();
+    push();
+  });
+}
+
+function wire() {
+  obs = new ObsClient();
+  hotkey = new HotkeyListener();
+  controller = new Controller(obs, hotkey, store);
+
+  obs.on('status', (s) => {
+    status = s;
+    push();
+  });
+  obs.on('scenes', push);
+  obs.on('scene', push);
+  obs.on('log', log);
+  obs.on('connected', () => log('Connected to OBS.'));
+
+  controller.on('log', log);
+  controller.on('state', push);
+
+  hotkey.on('captured', ({ keycode, label }) => {
+    const target = captureTarget || 'hold';
+    captureTarget = null;
+    if (target === 'toggleResync') {
+      store.patch({ toggle: { resyncKeycode: keycode, resyncLabel: label } });
+      log(`Toggle resync bound to ${label}.`);
+    } else {
+      store.patch({ [target]: { keycode, keyLabel: label } });
+      log(`${SYSTEM_NAMES[target]} bound to ${label}.`);
+    }
+    applyArmed();
+    push();
+  });
+
+  hotkey.on('capture-cancelled', () => {
+    captureTarget = null;
+    log('Rebind cancelled.');
+    push();
+  });
+
+  hotkey.setFilter(appFilter);
+  applyArmed();
+  hotkey.start();
+
+  const s = store.get();
+
+  obs.configure(s.address, s.password);
+  obs.connect();
+}
+
+/** Point the listener at the armed system's key, or disarm it. */
+function applyArmed() {
+  const s = store.get();
+  const sys = s.activeSystem ? s[s.activeSystem] : null;
+  hotkey.setKey(sys ? sys.keycode : null);
+  hotkey.setResyncKey(s.activeSystem === 'toggle' ? s.toggle.resyncKeycode : null);
+  hotkey.setArmed(Boolean(sys));
+}
+
+/**
+ * Keydown filter: only fire while one of the armed system's apps is focused.
+ * Empty list means any app (the v1 behaviour). If the foreground process can't
+ * be read, fire anyway: a stray scene swap is better than a leaked map.
+ */
+function appFilter() {
+  const s = store.get();
+  const sys = s.activeSystem ? s[s.activeSystem] : null;
+  const apps = sys && Array.isArray(sys.apps) ? sys.apps : [];
+  if (!apps.length) return true;
+
+  const exe = foreground.foregroundExe();
+  if (!exe) return true;
+  if (apps.includes(exe)) {
+    lastIgnoredExe = null;
+    return true;
+  }
+  // One line per app switch, not one per keypress.
+  if (exe !== lastIgnoredExe) {
+    lastIgnoredExe = exe;
+    log(`Ignored key in ${exe} (not in the ${SYSTEM_NAMES[s.activeSystem]} app list).`);
+  }
+  return false;
+}
+
+function setActiveSystem(system) {
+  const next = system === 'hold' || system === 'toggle' ? system : null;
+  // Restore first: switching systems mid-hide would otherwise strand the scene.
+  controller.cancel();
+  store.patch({ activeSystem: next });
+  applyArmed();
+  log(next ? `${SYSTEM_NAMES[next]} armed.` : 'Disarmed.');
+  push();
+}
+
+function stopDetect() {
+  if (detectTimer) clearInterval(detectTimer);
+  detectTimer = null;
+  detecting = null;
+}
+
+// Gives the user a few seconds to click into the game, then records whatever
+// owns the foreground window. Saves typing exe names.
+function startDetect(system) {
+  stopDetect();
+  detecting = { system, until: Date.now() + 5000 };
+  log(`Switch to the game -- reading the focused app in 5 seconds.`);
+  detectTimer = setInterval(() => {
+    if (Date.now() < detecting.until) {
+      push();
+      return;
+    }
+    const exe = foreground.foregroundExe();
+    const target = detecting.system;
+    stopDetect();
+    if (!exe) {
+      log('Could not read the focused app.');
+    } else if (exe === path.basename(process.execPath).toLowerCase()) {
+      log('This window was still focused -- click into the game and try again.');
+    } else {
+      const apps = foreground.normaliseApps([...(store.get()[target].apps || []), exe]);
+      store.patch({ [target]: { apps } });
+      log(`Added ${exe} to ${SYSTEM_NAMES[target]}.`);
+    }
+    push();
+  }, 250);
+}
+
+function registerIpc() {
+  ipcMain.handle('state:get', () => snapshot());
+
+  // Deliberately does not reconnect. Every keystroke in the address or password
+  // field lands here, and reconnecting on each one tears down a live socket
+  // mid-type. The renderer asks for a reconnect explicitly once the field is
+  // committed.
+  ipcMain.handle('settings:patch', (_e, partial) => {
+    const clean = { ...partial };
+    // Arming goes through system:arm so the restore + listener update happen.
+    delete clean.activeSystem;
+    for (const sys of ['hold', 'toggle']) {
+      if (clean[sys] && 'apps' in clean[sys]) {
+        clean[sys] = { ...clean[sys], apps: foreground.normaliseApps(clean[sys].apps) };
+      }
+    }
+    const after = store.patch(clean);
+    obs.configure(after.address, after.password);
+    push();
+    return snapshot();
+  });
+
+  ipcMain.handle('obs:reconnect', () => {
+    const s = store.get();
+    obs.configure(s.address, s.password);
+    obs.connect();
+    return snapshot();
+  });
+
+  ipcMain.handle('system:arm', (_e, system) => {
+    setActiveSystem(system);
+    return snapshot();
+  });
+
+  ipcMain.handle('system:resync', () => {
+    controller.resync();
+    return snapshot();
+  });
+
+  ipcMain.handle('system:detect', (_e, system) => {
+    if (system !== 'hold' && system !== 'toggle') return snapshot();
+    if (detecting && detecting.system === system) stopDetect();
+    else startDetect(system);
+    push();
+    return snapshot();
+  });
+
+  ipcMain.handle('hotkey:capture', (_e, system) => {
+    captureTarget = ['toggle', 'toggleResync'].includes(system) ? system : 'hold';
+    hotkey.beginCapture();
+    log(`Press a key to bind ${captureTarget === 'toggleResync' ? 'Toggle resync' : SYSTEM_NAMES[captureTarget]} (Esc to cancel).`);
+    push();
+    return snapshot();
+  });
+
+  ipcMain.handle('hotkey:capture-cancel', () => {
+    hotkey.cancelCapture();
+    captureTarget = null;
+    push();
+    return snapshot();
+  });
+}
+
+// Two instances would both hook the keyboard and fight over the scene.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    store.load();
+    registerIpc();
+    wire();
+    createWindow();
+
+    const s = store.get();
+    const sys = s.activeSystem ? s[s.activeSystem] : null;
+    if (!foreground.available()) log(`App filter unavailable: ${foreground.loadError()}. Keys fire from any app.`);
+    if (!sys) log('Ready. Nothing armed.');
+    else if (sys.keycode == null) log(`${SYSTEM_NAMES[s.activeSystem]} is armed but has no key. Click Rebind.`);
+    else log(`Ready. ${SYSTEM_NAMES[s.activeSystem]} armed on ${labelFor(sys.keycode)}.`);
+  });
+
+  // Never leave the privacy scene up on the way out.
+  app.on('before-quit', (e) => {
+    if (quitting || !controller) return;
+    e.preventDefault();
+    quitting = true;
+
+    controller
+      .restoreForShutdown()
+      .catch(() => {})
+      .finally(() => {
+        stopDetect();
+        hotkey.stop();
+        obs.disconnect().finally(() => app.exit(0));
+      });
+  });
+
+  app.on('window-all-closed', () => app.quit());
+}

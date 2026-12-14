@@ -1,0 +1,50 @@
+{
+  "name": "obs-map-privacy",
+  "version": "2.1.1",
+  "description": "Hides the map from stream. Swaps OBS to a privacy scene while a map key is held, or between presses for toggle maps.",
+  "author": "PerilousOutlaw",
+  "license": "MIT",
+  "repository": "github:ceyoung75/OBS-Map-Privacy",
+  "main": "src/main/index.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/controller.test.js && node test/reconnect.test.js && node test/hotkey-store.test.js",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "com.perilousoutlaw.obsmapprivacy",
+    "productName": "OBS Map Privacy",
+    "npmRebuild": false,
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!node_modules/koffi/build/koffi/!(win32_x64)/**",
+      "!node_modules/koffi/{src,vendor,doc}/**"
+    ],
+    "asarUnpack": [
+      "**/node_modules/uiohook-napi/**",
+      "**/node_modules/koffi/**"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ]
+    },
+    "portable": {
+      "artifactName": "OBS-Map-Privacy-${version}.exe"
+    }
+  },
+  "dependencies": {
+    "koffi": "^2.16.4",
+    "obs-websocket-js": "^5.0.6",
+    "uiohook-napi": "^1.5.4"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true,
+    "uiohook-napi@1.5.5": true
+  }
+}
