@@ -15,6 +15,8 @@ see it. Two systems, one armed at a time:
 Arming one disarms the other, so a key bound in both can never fight over the
 scene.
 
+<p align="center"><img src="docs/screenshot.png" alt="OBS Map Privacy window: connection, scenes, timing, and the Hold and Toggle systems" width="500"></p>
+
 Talks to OBS over the built-in obs-websocket **5** server (OBS 28+), so it works
 whether OBS runs on the gaming PC or a separate streaming PC.
 
