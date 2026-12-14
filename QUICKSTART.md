@@ -92,25 +92,93 @@ enough to show the map. **Toggle filter** mode fixes this. Instead of
 switching scenes, the app turns on a filter on your game capture, and every
 canvas showing that capture hides on the same frame.
 
-1. Pick a filter name, for example `Map Hide`.
-2. Find **every** game capture source that shows your game: the one in your
-   horizontal scene and the one in your vertical scene. If both canvases use
-   the **same** game capture source, there is only one to do.
-3. On each one: right-click → **Filters** → **+** → **Color Correction**.
-   Name it exactly `Map Hide`, set **Opacity** to **0**, and then **turn the
-   filter off** (click the eye icon). The app turns it on while the map is open.
-4. In each scene, put a "map hidden" image **below** the game capture in the
-   source list. While the filter is on, the game turns invisible and the image
-   shows through. (Prefer a blur? Any blur or pixelate filter works too, as
-   long as every copy has the same name.)
-5. In the app, under **How to hide**, pick **Toggle filter** and choose
-   `Map Hide` in **Filter name**. The note under it lists every source it found
-   with that filter. Check both your horizontal and vertical captures are there.
+### How it works
 
-   ![Toggle filter selected, Map Hide found on Game Capture and Vertical Game Capture](https://raw.githubusercontent.com/ceyoung75/OBS-Map-Privacy/main/docs/hide-filter.png)
+Each scene gets two layers: your game on top, and a "map hidden" picture
+underneath it. Normally the game covers the picture. When you open the map,
+the app switches on a filter that makes the game see-through, so viewers see
+the picture instead. Close the map and the filter switches off again.
 
-You still pick a **Live scene**, so the key does nothing on BRB or Starting
-Soon. No transition override is needed in this mode.
+![Map closed: filter off, viewers see the game. Map open: filter on, the game turns see-through and viewers see the map hidden image.](https://raw.githubusercontent.com/ceyoung75/OBS-Map-Privacy/main/docs/filter-how-it-works.png)
+
+### Step-by-step example
+
+This example uses Rust and a "Map Hidden" picture, but any game works the same
+way. It takes about five minutes. You don't need to change any of your scenes
+apart from adding one picture.
+
+**Before you start, you need:**
+
+- A picture to show while the map is open. Any image works: a logo, a
+  "Map hidden" graphic, even a screenshot of your face cam. Save it somewhere
+  you won't delete it, for example `Documents\Stream\map-hidden.png`.
+- OBS open, with the app connected (steps 1, 2 and 4 above).
+
+**Part 1: Your horizontal scene**
+
+1. In OBS, click your normal gameplay scene in the **Scenes** list (for example
+   *Gameplay*).
+2. In the **Sources** list, click the **+** button and pick **Image**. Name it
+   `Map Hidden Image` and click **OK**. Click **Browse**, pick your picture,
+   and click **OK**.
+3. Drag the picture to the size and position of your game. Easiest: right-click
+   it → **Transform** → **Fit to screen**.
+4. In the **Sources** list, drag `Map Hidden Image` so it sits **directly below**
+   your game capture. The game must be **above** the picture. (Your stream looks
+   the same as before, because the game covers the picture.)
+5. Right-click your **game capture** (for example *Game Capture*) → **Filters**.
+6. In the Filters window, click the **+** under **Effect Filters** (bottom
+   left) and pick **Color Correction**.
+7. Name it **exactly** `Map Hide` (capitals and space matter) and click **OK**.
+8. On the right, drag **Opacity** all the way down to **0**. The game
+   disappears in the preview and your picture shows. That's what viewers will
+   see while your map is open.
+9. Now turn the filter **off**: click the **eye icon** next to `Map Hide` in the
+   list on the left. The game comes back. Leave it off; the app turns it on for
+   you.
+10. Close the Filters window.
+
+**Part 2: Your vertical canvas**
+
+11. Open your vertical canvas's gameplay scene (in SE Live or Aitum Vertical).
+12. In that scene's own sources list, right-click its game capture →
+    **Filters**.
+    - **If `Map Hide` is already in the list**, both canvases use the same game
+      capture. You're done with this part. Close the window.
+    - **If the list doesn't have it**, your vertical canvas has its own game
+      capture. Repeat steps 2 to 10 for this scene: add the picture below the
+      game, then add a Color Correction filter named **exactly** `Map Hide`,
+      with Opacity at 0, and turned off.
+
+**Part 3: The app**
+
+13. In OBS Map Privacy, under **How to hide**, click **Toggle filter**.
+14. Set **Live scene** to your gameplay scene.
+15. In **Filter name**, pick `Map Hide`. The line underneath lists every source
+    that has the filter, for example *On: Game Capture, Vertical Game Capture*.
+    Check that every game capture you set up is listed.
+
+    ![Toggle filter selected, Map Hide found on Game Capture and Vertical Game Capture](https://raw.githubusercontent.com/ceyoung75/OBS-Map-Privacy/main/docs/hide-filter.png)
+
+16. Set up your map key as in step 5 above, and click **Arm**.
+
+**Part 4: Test it**
+
+17. Go into your game and open the map. In OBS, both your horizontal and your
+    vertical preview should show your picture. Close the map and both
+    should show the game again.
+18. If one canvas keeps showing the game while the map is open, that canvas's
+    game capture doesn't have the filter. Go back to Part 2 and check the
+    filter name is exactly `Map Hide`.
+
+**Good to know:**
+
+- You don't need a Transition Override in this mode, because no scene
+  switches happen.
+- Prefer a blur to a picture? Use a blur or pixelate filter instead of Color
+  Correction, with the same name. You won't need the picture then.
+- The picture can be anything, even a looping video, as long as it sits
+  under the game capture.
 
 ## If Toggle mode gets out of step
 

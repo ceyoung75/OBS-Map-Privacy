@@ -139,7 +139,10 @@ frames of map. Filter mode avoids scene switches entirely:
 - Changing the hide method or filter while hidden undoes the old hide first.
 
 A Color Correction filter at Opacity 0 over a cover image is the suggested
-setup; any filter works.
+setup; any filter works. A beginner walkthrough is in
+[QUICKSTART.md](QUICKSTART.md#step-by-step-example).
+
+<p align="center"><img src="docs/filter-how-it-works.png" alt="Map closed: filter off, viewers see the game. Map open: filter on, the game turns see-through and viewers see the map hidden image." width="700"></p>
 
 ## Set a transition override
 
