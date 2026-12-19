@@ -409,3 +409,19 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
+
+.warning {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--warn);
+  border-radius: 8px;
+  background: rgba(224, 163, 58, 0.1);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.warning strong:first-child {
+  display: block;
+  color: var(--warn);
+  margin-bottom: 4px;
+}

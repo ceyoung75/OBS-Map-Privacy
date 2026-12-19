@@ -1,7 +1,9 @@
 # OBS Map Privacy
 
 **[Download the latest release](https://github.com/ceyoung75/OBS-Map-Privacy/releases/latest)**
-(Windows, portable exe, no install). Stream a vertical canvas too? Try the
+(Windows). Get **OBS-Map-Privacy-Setup** for a normal install with Start menu
+and desktop shortcuts and an optional *Start with Windows*; the plain exe is the
+portable copy. Stream a vertical canvas too? Try the
 **[2.2.0 beta](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.2.0)**
 with Toggle filter mode. Setup steps are in
 [QUICKSTART.md](QUICKSTART.md). The rest of this README is for building and
@@ -51,8 +53,10 @@ Tests (the controller state machine — press/release, delays, guards, fail-safe
 npm test
 ```
 
-Portable exe — output is `dist/OBS-Map-Privacy-2.2.0.exe` (~71 MB, self-contained,
-extracts to `%TEMP%` at launch):
+Installer and portable exe — output is `dist/OBS-Map-Privacy-Setup-<version>.exe`
+(NSIS, per-user, finish page offers *Start with Windows*; see
+`build/installer.nsh`) and `dist/OBS-Map-Privacy-<version>.exe` (~71 MB,
+self-contained, extracts to `%TEMP%` at launch):
 
 ```bash
 npm run dist
@@ -223,6 +227,8 @@ src/main/obs.js         websocket 5 client, scene + filter caches, backoff recon
 src/main/hotkey.js      global hook, arm/disarm, rebind capture, app filter hook
 src/main/foreground.js  focused app's exe name via Win32 (koffi)
 src/main/store.js       JSON settings + DPAPI-encrypted password
+src/main/startup.js     Start with Windows (HKCU Run value, shared with the installer)
+build/installer.nsh     installer finish page + uninstall cleanup
 src/renderer/           UI
 test/controller.test.js    hold + toggle state machine
 test/reconnect.test.js     OBS client reconnect behaviour

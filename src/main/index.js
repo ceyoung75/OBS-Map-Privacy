@@ -7,6 +7,7 @@ const { ObsClient } = require('./obs');
 const { HotkeyListener, labelFor } = require('./hotkey');
 const { Controller } = require('./controller');
 const foreground = require('./foreground');
+const startup = require('./startup');
 
 const SYSTEM_NAMES = { hold: 'Hold', toggle: 'Toggle' };
 
@@ -22,6 +23,7 @@ let detecting = null; // { system, until }
 let lastIgnoredExe = null;
 
 let status = { state: 'idle', message: null };
+let startupState = { available: false, reason: null, enabled: false, pointsHere: false, temporary: false };
 const logLines = [];
 
 function log(line) {
@@ -70,6 +72,7 @@ function snapshot() {
     foreground: { available: foreground.available(), error: foreground.loadError() },
     encrypted: store.isEncryptionAvailable(),
     hold: controller ? controller.snapshot() : { active: false, releasing: false },
+    startup: startupState,
     log: logLines,
   };
 }
@@ -95,7 +98,9 @@ function createWindow() {
 
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
   win.once('ready-to-show', () => {
-    win.show();
+    // Launched by the Windows startup entry: sit in the taskbar, don't grab focus.
+    if (process.argv.includes(startup.MINIMIZED_ARG)) win.minimize();
+    else win.show();
     push();
   });
 }
@@ -286,6 +291,17 @@ function registerIpc() {
     return snapshot();
   });
 
+  ipcMain.handle('startup:set', async (_e, on) => {
+    await refreshStartup();
+    if (!startupState.available) return snapshot();
+    const ok = await startup.setEnabled(Boolean(on));
+    if (!ok) log('Could not change the Windows startup setting.');
+    else log(on ? 'Will start with Windows.' : 'Will not start with Windows.');
+    await refreshStartup();
+    push();
+    return snapshot();
+  });
+
   ipcMain.handle('hotkey:capture', (_e, system) => {
     captureTarget = ['toggle', 'toggleResync'].includes(system) ? system : 'hold';
     hotkey.beginCapture();
@@ -300,6 +316,14 @@ function registerIpc() {
     push();
     return snapshot();
   });
+}
+
+async function refreshStartup() {
+  try {
+    startupState = { ...(await startup.status()), temporary: app.isPackaged && startup.isTemporaryLocation() };
+  } catch {
+    // Leave the last known state; the checkbox just won't change.
+  }
 }
 
 // Two instances would both hook the keyboard and fight over the scene.
@@ -325,6 +349,15 @@ if (!app.requestSingleInstanceLock()) {
     if (!sys) log('Ready. Nothing armed.');
     else if (sys.keycode == null) log(`${SYSTEM_NAMES[s.activeSystem]} is armed but has no key. Click Rebind.`);
     else log(`Ready. ${SYSTEM_NAMES[s.activeSystem]} armed on ${labelFor(sys.keycode)}.`);
+
+    if (app.isPackaged && startup.isTemporaryLocation()) {
+      log('Running from a temporary folder (inside a zip?). Windows may delete it. Use the installer or move the exe to its own folder.');
+    }
+    startup
+      .repair()
+      .then((fixed) => fixed && log('Startup entry pointed at an old copy. Updated it to this one.'))
+      .catch(() => {})
+      .finally(() => refreshStartup().then(push));
   });
 
   // Never leave the privacy scene up on the way out.

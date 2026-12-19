@@ -19,6 +19,13 @@
     </header>
 
     <main>
+      <div id="tempWarning" class="warning" hidden>
+        <strong>This copy is running from a temporary folder.</strong>
+        Windows deletes it on restart. That usually means it was opened straight
+        from the zip. Run the <strong>Setup</strong> installer from the releases
+        page instead, or move the exe into a folder of its own.
+      </div>
+
       <section>
         <h2>Connection</h2>
         <div class="row">
@@ -170,6 +177,15 @@
         </div>
         <p id="fgNote" class="hint"></p>
         <p class="hint">Keys still pass through to the game.</p>
+      </section>
+
+      <section>
+        <h2>Windows</h2>
+        <label class="check">
+          <input id="startWithWindows" type="checkbox" />
+          <span>Start with Windows (opens minimized)</span>
+        </label>
+        <p id="startupNote" class="hint"></p>
       </section>
 
       <section>

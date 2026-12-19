@@ -8,14 +8,26 @@ Windows only. Works with OBS 28 or newer.
 
 ## 1. Run it
 
-Download the exe from the
+Go to the
 [releases page](https://github.com/ceyoung75/OBS-Map-Privacy/releases) and
-double-click it. The latest release is the stable one. If you also stream a
-vertical canvas, use the **2.2.0 beta** (see *Using a vertical canvas* below). Nothing to install.
+download **OBS-Map-Privacy-Setup-x.y.z.exe**. Run it and click through. It
+installs like any other program and adds a Start menu and desktop shortcut. On
+the last page, tick **Start OBS Map Privacy with Windows** if you want it to
+open (minimized) every time you log in. You can change that later in the app
+under **Windows**.
+
+If you also stream a vertical canvas, see *Using a vertical canvas* below.
 
 Windows will probably show **"Windows protected your PC"**, because the app is
 not code-signed. Click **More info**, then **Run anyway**. You only need to do
 this once.
+
+> **Don't run it from inside the zip or the Downloads preview.** Windows
+> unpacks it to a temporary folder and deletes it on restart, so the app
+> "disappears". If you prefer the portable exe (`OBS-Map-Privacy-x.y.z.exe`,
+> no install), move it into a folder of its own first, for example
+> `Documents\OBS Map Privacy`. The app shows a yellow warning if it is running
+> from a temporary folder.
 
 Run it on the PC you **play** on. If OBS runs on a second streaming PC, that's
 fine; the app talks to it over your network.

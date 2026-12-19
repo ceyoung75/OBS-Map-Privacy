@@ -1,6 +1,6 @@
 {
   "name": "obs-map-privacy",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Hides the map from stream. Swaps OBS to a privacy scene, or turns on a filter across every canvas, while a map key is held or between presses for toggle maps.",
   "author": "PerilousOutlaw",
   "license": "MIT",
@@ -27,11 +27,22 @@
     ],
     "win": {
       "target": [
+        "nsis",
         "portable"
       ]
     },
     "portable": {
       "artifactName": "OBS-Map-Privacy-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "OBS Map Privacy",
+      "artifactName": "OBS-Map-Privacy-Setup-${version}.exe",
+      "include": "build/installer.nsh"
     }
   },
   "dependencies": {

@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('api', {
   detect: (system) => ipcRenderer.invoke('system:detect', system),
   beginCapture: (system) => ipcRenderer.invoke('hotkey:capture', system),
   cancelCapture: () => ipcRenderer.invoke('hotkey:capture-cancel'),
+  setStartup: (on) => ipcRenderer.invoke('startup:set', on),
   onState: (cb) => {
     const handler = (_e, state) => cb(state);
     ipcRenderer.on('state', handler);
