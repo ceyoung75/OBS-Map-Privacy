@@ -1,14 +1,19 @@
 # OBS Map Privacy
 
+> **New in [2.4.0 beta](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.4.0): game profiles.** Give each game its own map
+> key, Hold or Toggle mode and timing. Click into a game and the app arms the
+> right one by itself, so there is no switching by hand.
+> [How it works](#game-profiles)
+
 ## Download
 
-**[2.3.0 beta: Windows installer](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.3.0)**
-*(pre-release)*. Run **OBS-Map-Privacy-Setup-2.3.0.exe** and it installs like a
+**[2.4.0 beta: Windows installer](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.4.0)**
+*(pre-release)*. Run **OBS-Map-Privacy-Setup-2.4.0.exe** and it installs like a
 normal program, per user with no admin needed, with Start menu and desktop
 shortcuts. The last installer page has **Start OBS Map Privacy with Windows**,
 which opens the app minimized when you log in; you can change it later in the
-app under **Windows**. Also includes the beta Toggle filter mode for vertical
-canvases. A portable zip is on the same page if you'd rather not install.
+app under **Windows**. Also includes the beta game profiles, and the beta
+Toggle filter mode for vertical canvases. A portable zip is on the same page if you'd rather not install.
 
 **[Stable release (2.1.1)](https://github.com/ceyoung75/OBS-Map-Privacy/releases/latest)**:
 portable exe, no installer, Switch scene mode only.
@@ -125,9 +130,8 @@ another machine will not carry it over.
 ## Toggle filter mode
 
 > **Beta.** Toggle filter mode ships in the
-> [2.2.0](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.2.0) and
-> [2.3.0](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.3.0)
-> pre-releases and may still change. Bug reports and clips from SE Live / Aitum Vertical
+> [pre-releases](https://github.com/ceyoung75/OBS-Map-Privacy/releases) from 2.2.0
+> on and may still change. Bug reports and clips from SE Live / Aitum Vertical
 > setups are welcome in [Issues](https://github.com/ceyoung75/OBS-Map-Privacy/issues).
 
 <table>
@@ -159,6 +163,34 @@ setup; any filter works. A beginner walkthrough is in
 [QUICKSTART.md](QUICKSTART.md#step-by-step-example).
 
 <p align="center"><img src="docs/filter-how-it-works.png" alt="Map closed: filter off, viewers see the game. Map open: filter on, the game turns see-through and viewers see the map hidden image." width="700"></p>
+
+## Game profiles
+
+> **Beta.** New in the [2.4.0](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.4.0) pre-release and may still change.
+> Please report anything odd in
+> [Issues](https://github.com/ceyoung75/OBS-Map-Privacy/issues).
+
+<p align="center"><img src="docs/game-profiles.png" alt="Games section with Default, Rust and Tarkov profiles, each showing its armed key, and the Tarkov profile open for editing" width="500"></p>
+
+Each game can have its own armed system, keys and timing. Under **Games**, click
+**+ Add game**, then **Detect**, and click into the game. The profile starts as a
+copy of the one you were on. From then on it is armed whenever that game has
+focus.
+
+- **Default** is your original setup. It covers any app without a profile. If its
+  app list is empty, it takes over when its own key is pressed in such an app.
+- A game profile's keys only fire in that game. Alt-tabbing to an app with no
+  profile leaves the current one in place.
+- The switch happens on focus (checked every 500 ms) and again on the keydown
+  itself, so pressing the map key right after alt-tabbing still hides.
+- While the stream is hidden the profile does not change on focus, so
+  alt-tabbing with the map open doesn't show it. Pressing the other game's map
+  key does hand over.
+- **Arm** and disarm apply to the profile shown. Disarming one game leaves the
+  others armed.
+- Scenes and hide method are shared by all games. Tick **Use separate scenes or
+  filter for this game** to split one off.
+- An exe belongs to one profile. Adding it to another moves it.
 
 ## Set a transition override
 
@@ -237,6 +269,7 @@ src/main/index.js       app lifecycle, IPC, state push to renderer
 src/main/controller.js  the state machine (hotkey -> OBS)
 src/main/obs.js         websocket 5 client, scene + filter caches, backoff reconnect
 src/main/hotkey.js      global hook, arm/disarm, rebind capture, app filter hook
+src/main/profiles.js    game profiles (pure functions over settings)
 src/main/foreground.js  focused app's exe name via Win32 (koffi)
 src/main/store.js       JSON settings + DPAPI-encrypted password
 src/main/startup.js     Start with Windows (HKCU Run value, shared with the installer)
@@ -246,6 +279,7 @@ test/controller.test.js    hold + toggle state machine
 test/reconnect.test.js     OBS client reconnect behaviour
 test/hotkey-store.test.js  app filter, Esc, settings migration
 test/obs-filter.test.js    filter index, batched filter switching
+test/profiles.test.js      game profiles
 ```
 
 ## License

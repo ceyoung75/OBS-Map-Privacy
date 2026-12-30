@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -8,8 +8,11 @@ const { HotkeyListener, labelFor } = require('./hotkey');
 const { Controller } = require('./controller');
 const foreground = require('./foreground');
 const startup = require('./startup');
+const profiles = require('./profiles');
 
 const SYSTEM_NAMES = { hold: 'Hold', toggle: 'Toggle' };
+const FOCUS_POLL_MS = 500;
+const OWN_EXE = path.basename(process.execPath).toLowerCase();
 
 let win = null;
 let obs = null;
@@ -19,7 +22,9 @@ let quitting = false;
 let captureTarget = null; // 'hold' | 'toggle' | 'toggleResync' while a rebind is waiting
 let logFile = null;
 let detectTimer = null;
-let detecting = null; // { system, until }
+let detecting = null; // { system: 'hold' | 'toggle' | 'profile', until }
+let focusTimer = null;
+let lastNotifiedId = null;
 let lastIgnoredExe = null;
 
 let status = { state: 'idle', message: null };
@@ -61,7 +66,21 @@ function snapshot() {
       activeSystem: s.activeSystem,
       hold: s.hold,
       toggle: s.toggle,
+      autoSwitch: s.autoSwitch,
+      notifySwitch: s.notifySwitch,
     },
+    profileId: s.profileId,
+    profiles: s.profiles.map((p) => {
+      const sys = profiles.armedSystem(p);
+      return {
+        id: p.id,
+        name: p.name,
+        apps: p.apps,
+        ownHide: p.ownHide,
+        isDefault: profiles.isDefault(p),
+        armed: sys ? `${SYSTEM_NAMES[p.activeSystem]} ${sys.keyLabel || '(no key)'}` : 'Off',
+      };
+    }),
     status,
     scenes: obs ? obs.scenes : [],
     currentScene: obs ? obs.currentScene : null,
@@ -145,6 +164,8 @@ function wire() {
   });
 
   hotkey.setFilter(appFilter);
+  hotkey.setBeforeKey(followKey);
+  focusTimer = setInterval(followFocus, FOCUS_POLL_MS);
   applyArmed();
   hotkey.start();
 
@@ -165,14 +186,13 @@ function applyArmed() {
 }
 
 /**
- * Keydown filter: only fire while one of the armed system's apps is focused.
+ * Keydown filter: only fire while one of the profile's apps is focused.
  * Empty list means any app (the v1 behaviour). If the foreground process can't
  * be read, fire anyway: a stray scene swap is better than a leaked map.
  */
 function appFilter() {
   const s = store.get();
-  const sys = s.activeSystem ? s[s.activeSystem] : null;
-  const apps = sys && Array.isArray(sys.apps) ? sys.apps : [];
+  const apps = profiles.allowedApps(s);
   if (!apps.length) return true;
 
   const exe = foreground.foregroundExe();
@@ -184,9 +204,77 @@ function appFilter() {
   // One line per app switch, not one per keypress.
   if (exe !== lastIgnoredExe) {
     lastIgnoredExe = exe;
-    log(`Ignored key in ${exe} (not in the ${SYSTEM_NAMES[s.activeSystem]} app list).`);
+    log(`Ignored key in ${exe} (not in the ${profileLabel(s)} app list).`);
   }
   return false;
+}
+
+/** "Rust", or for Default the armed system's name, as it was before profiles. */
+function profileLabel(s) {
+  const p = profiles.current(s);
+  return profiles.isDefault(p) ? SYSTEM_NAMES[s.activeSystem] || 'Default' : p.name;
+}
+
+/** Bring everything in line after the profile in use changed. */
+function applyProfile() {
+  const s = store.get();
+  lastIgnoredExe = null;
+  obs.watchFilter(s.filterName);
+  applyArmed();
+}
+
+function switchProfile(id, auto) {
+  if (id === store.get().profileId) return;
+  // Undo any hide under the old profile's settings before they go.
+  controller.cancel();
+  const s = store.updateProfiles((cur) => profiles.select(cur, id));
+  applyProfile();
+
+  const p = profiles.current(s);
+  const sys = profiles.armedSystem(p);
+  const armed = sys ? `${SYSTEM_NAMES[p.activeSystem]} ${sys.keyLabel || 'has no key'}` : 'nothing armed';
+  log(`Profile: ${p.name} (${armed}).`);
+  if (auto && s.notifySwitch && !profiles.isDefault(p) && p.id !== lastNotifiedId && Notification.isSupported()) {
+    new Notification({ title: `Map Privacy: ${p.name}`, body: armed, silent: true }).show();
+  }
+  if (auto && !profiles.isDefault(p)) lastNotifiedId = p.id;
+  push();
+}
+
+/** A rebind or Detect in progress belongs to the profile on screen. */
+function canFollow() {
+  return store.get().autoSwitch && !detecting && !hotkey.capturing;
+}
+
+/**
+ * Follow the focused game. Waits while the stream is hidden: alt-tabbing with
+ * the map open must not put the map on stream.
+ */
+function followFocus() {
+  if (!canFollow() || controller.busy) return;
+  const match = profiles.forApp(store.get(), foreground.foregroundExe());
+  if (match) switchProfile(match.id, true);
+}
+
+/** Same, on the keydown itself, for a press that beats the poll. */
+function followKey(keycode) {
+  if (!canFollow()) return;
+  const s = store.get();
+  const exe = foreground.foregroundExe();
+  // Typing in this window must not move the profile being edited.
+  if (exe === OWN_EXE) return;
+
+  const match = profiles.forApp(s, exe);
+  if (match) {
+    if (match.id === s.profileId) return;
+    // Still hidden from the last game. Hand over only if this press is the new
+    // game's own map key, which hides again straight away.
+    const sys = profiles.armedSystem(match);
+    if (controller.busy && !(sys && sys.keycode === keycode)) return;
+    switchProfile(match.id, true);
+  } else if (!controller.busy && profiles.defaultWantsKey(s, exe, keycode)) {
+    switchProfile(profiles.DEFAULT_ID, true);
+  }
 }
 
 function setActiveSystem(system) {
@@ -195,7 +283,9 @@ function setActiveSystem(system) {
   controller.cancel();
   store.patch({ activeSystem: next });
   applyArmed();
-  log(next ? `${SYSTEM_NAMES[next]} armed.` : 'Disarmed.');
+  const p = profiles.current(store.get());
+  const prefix = profiles.isDefault(p) ? '' : `${p.name}: `;
+  log(prefix + (next ? `${SYSTEM_NAMES[next]} armed.` : 'Disarmed.'));
   push();
 }
 
@@ -221,8 +311,14 @@ function startDetect(system) {
     stopDetect();
     if (!exe) {
       log('Could not read the focused app.');
-    } else if (exe === path.basename(process.execPath).toLowerCase()) {
+    } else if (exe === OWN_EXE) {
       log('This window was still focused -- click into the game and try again.');
+    } else if (target === 'profile') {
+      const p = profiles.current(store.get());
+      const changes = { apps: foreground.normaliseApps([...p.apps, exe]) };
+      if (p.name === profiles.NEW_NAME) changes.name = profiles.nameFromExe(exe);
+      editProfile(p.id, changes);
+      log(`Added ${exe} to ${profiles.current(store.get()).name}.`);
     } else {
       const apps = foreground.normaliseApps([...(store.get()[target].apps || []), exe]);
       store.patch({ [target]: { apps } });
@@ -232,7 +328,59 @@ function startDetect(system) {
   }, 250);
 }
 
+function editProfile(id, changes) {
+  const before = store.get();
+  const clean = {};
+  if ('name' in changes) clean.name = changes.name;
+  if ('apps' in changes) {
+    clean.apps = foreground.normaliseApps(changes.apps);
+    for (const p of before.profiles) {
+      const taken = p.id === id ? [] : p.apps.filter((a) => clean.apps.includes(a));
+      if (taken.length) log(`Moved ${taken.join(', ')} here from ${p.name}.`);
+    }
+  }
+  if ('ownHide' in changes) {
+    clean.ownHide = changes.ownHide;
+    // This can change the scenes or filter in use, so undo any hide first.
+    controller.cancel();
+  }
+  store.updateProfiles((s) => profiles.edit(s, id, clean));
+  obs.watchFilter(store.get().filterName);
+}
+
 function registerIpc() {
+  ipcMain.handle('profile:select', (_e, id) => {
+    stopDetect();
+    switchProfile(id, false);
+    return snapshot();
+  });
+
+  ipcMain.handle('profile:add', () => {
+    stopDetect();
+    controller.cancel();
+    store.updateProfiles((s) => profiles.add(s, `game-${Date.now().toString(36)}`));
+    applyProfile();
+    log('New game profile. Click Detect, then click into the game.');
+    return snapshot();
+  });
+
+  ipcMain.handle('profile:remove', (_e, id) => {
+    const p = store.get().profiles.find((x) => x.id === id);
+    if (!p || profiles.isDefault(p)) return snapshot();
+    stopDetect();
+    if (id === store.get().profileId) controller.cancel();
+    store.updateProfiles((s) => profiles.remove(s, id));
+    applyProfile();
+    log(`Removed profile ${p.name}.`);
+    return snapshot();
+  });
+
+  ipcMain.handle('profile:edit', (_e, id, changes) => {
+    editProfile(id, changes || {});
+    push();
+    return snapshot();
+  });
+
   ipcMain.handle('state:get', () => snapshot());
 
   // Deliberately does not reconnect. Every keystroke in the address or password
@@ -243,6 +391,8 @@ function registerIpc() {
     const clean = { ...partial };
     // Arming goes through system:arm so the restore + listener update happen.
     delete clean.activeSystem;
+    // Profiles have their own calls.
+    for (const k of ['profiles', 'profileId', 'sharedHide']) delete clean[k];
     for (const sys of ['hold', 'toggle']) {
       if (clean[sys] && 'apps' in clean[sys]) {
         clean[sys] = { ...clean[sys], apps: foreground.normaliseApps(clean[sys].apps) };
@@ -284,7 +434,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('system:detect', (_e, system) => {
-    if (system !== 'hold' && system !== 'toggle') return snapshot();
+    if (!['hold', 'toggle', 'profile'].includes(system)) return snapshot();
     if (detecting && detecting.system === system) stopDetect();
     else startDetect(system);
     push();
@@ -338,6 +488,8 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(() => {
+    // Windows shows notifications only for an app with a matching id.
+    app.setAppUserModelId('com.perilousoutlaw.obsmapprivacy');
     store.load();
     registerIpc();
     wire();
@@ -346,6 +498,8 @@ if (!app.requestSingleInstanceLock()) {
     const s = store.get();
     const sys = s.activeSystem ? s[s.activeSystem] : null;
     if (!foreground.available()) log(`App filter unavailable: ${foreground.loadError()}. Keys fire from any app.`);
+    const profile = profiles.current(s);
+    if (!profiles.isDefault(profile)) log(`Profile: ${profile.name}.`);
     if (!sys) log('Ready. Nothing armed.');
     else if (sys.keycode == null) log(`${SYSTEM_NAMES[s.activeSystem]} is armed but has no key. Click Rebind.`);
     else log(`Ready. ${SYSTEM_NAMES[s.activeSystem]} armed on ${labelFor(sys.keycode)}.`);
@@ -371,6 +525,7 @@ if (!app.requestSingleInstanceLock()) {
       .catch(() => {})
       .finally(() => {
         stopDetect();
+        clearInterval(focusTimer);
         hotkey.stop();
         obs.disconnect().finally(() => app.exit(0));
       });

@@ -34,6 +34,9 @@ class HotkeyListener extends EventEmitter {
     this.resyncKeycode = null;
     // Returns false to ignore a keydown, e.g. because the game isn't focused.
     this._filter = null;
+    // Runs before a keydown is judged, so the right game's key can be armed
+    // first. Polling the focused window alone would miss a fast alt-tab.
+    this._beforeKey = null;
 
     this._onDown = (e) => this._handleDown(e);
     this._onUp = (e) => this._handleUp(e);
@@ -83,6 +86,11 @@ class HotkeyListener extends EventEmitter {
     this._filter = typeof fn === 'function' ? fn : null;
   }
 
+  /** fn(keycode), called on every keydown outside a rebind, armed or not. */
+  setBeforeKey(fn) {
+    this._beforeKey = typeof fn === 'function' ? fn : null;
+  }
+
   _allowed(kind) {
     if (!this._filter) return true;
     try {
@@ -114,6 +122,14 @@ class HotkeyListener extends EventEmitter {
         this.emit('captured', { keycode: e.keycode, label: labelFor(e.keycode) });
       }
       return;
+    }
+
+    if (this._beforeKey) {
+      try {
+        this._beforeKey(e.keycode);
+      } catch {
+        // Carry on with whatever is armed.
+      }
     }
 
     if (!this.armed) return;

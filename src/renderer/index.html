@@ -43,7 +43,43 @@
       </section>
 
       <section>
-        <h2>How to hide</h2>
+        <h2>Games <em class="beta">Beta</em></h2>
+        <div id="profiles" class="profiles"></div>
+        <p class="hint" id="profilesHint">
+          Give each game its own map key and timing. The app arms the right one
+          when you click into the game.
+        </p>
+        <div class="row profile-edit" id="profileEdit">
+          <label class="field">
+            <span>Name</span>
+            <input id="profileName" type="text" spellcheck="false" maxlength="40" />
+          </label>
+          <label class="field">
+            <span>Game exe</span>
+            <div class="inline">
+              <input id="profileApps" type="text" spellcheck="false" placeholder="RustClient.exe" />
+              <button id="profileDetect" class="ghost">Detect</button>
+            </div>
+            <small id="profileAppsNote"></small>
+          </label>
+        </div>
+        <button id="profileRemove" class="ghost small">Remove this game</button>
+        <label class="check">
+          <input id="autoSwitch" type="checkbox" />
+          <span>Switch to a game&rsquo;s profile when it gets focus</span>
+        </label>
+        <label class="check">
+          <input id="notifySwitch" type="checkbox" />
+          <span>Show a Windows notification on switch (visible on stream if you capture the whole display)</span>
+        </label>
+      </section>
+
+      <section>
+        <h2>How to hide<span class="for-profile" id="hideFor"></span></h2>
+        <label class="check own-hide" id="ownHideRow">
+          <input id="ownHide" type="checkbox" />
+          <span>Use separate scenes or filter for this game</span>
+        </label>
         <div class="method">
           <label class="method-option">
             <input type="radio" name="hideMethod" value="scene" id="methodScene" />
@@ -95,7 +131,7 @@
       </section>
 
       <section>
-        <h2>Timing</h2>
+        <h2>Timing<span class="for-profile"></span></h2>
         <div class="row three">
           <label class="field">
             <span>Release delay (ms)</span>
@@ -116,7 +152,7 @@
       </section>
 
       <section>
-        <h2>Systems</h2>
+        <h2>Systems<span class="for-profile"></span></h2>
         <p class="hint top">Arm one at a time. Arming one disarms the other, so the two keys never fight over the scene.</p>
         <div class="systems">
           <div class="system" id="holdCard">
@@ -131,7 +167,7 @@
               <div id="holdKey" class="key-display">Not bound</div>
               <button id="holdRebind" class="ghost">Rebind</button>
             </div>
-            <label class="field">
+            <label class="field" id="holdAppsField">
               <span>Only in these apps</span>
               <div class="inline">
                 <input id="holdApps" type="text" spellcheck="false" placeholder="Any app" />
@@ -152,7 +188,7 @@
               <div id="toggleKey" class="key-display">Not bound</div>
               <button id="toggleRebind" class="ghost">Rebind</button>
             </div>
-            <label class="field">
+            <label class="field" id="toggleAppsField">
               <span>Only in these apps</span>
               <div class="inline">
                 <input id="toggleApps" type="text" spellcheck="false" placeholder="Any app" />

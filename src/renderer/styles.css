@@ -425,3 +425,65 @@ button:disabled {
   color: var(--warn);
   margin-bottom: 4px;
 }
+
+.for-profile {
+  color: var(--text);
+}
+
+.profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 7px 12px;
+  background: var(--panel-2);
+  color: var(--text);
+  text-align: left;
+  max-width: 200px;
+}
+
+.profile strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.profile small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.profile:hover {
+  background: #2a2f38;
+}
+
+.profile.current {
+  border-color: var(--accent);
+}
+
+.profile.add {
+  justify-content: center;
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.profile-edit {
+  margin-top: 12px;
+}
+
+button.small {
+  margin-top: 10px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.own-hide {
+  margin: 0 0 12px;
+}

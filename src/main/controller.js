@@ -67,6 +67,11 @@ class Controller extends EventEmitter {
     });
   }
 
+  /** Hidden, about to show, or owing OBS a restore. Not a time to change settings. */
+  get busy() {
+    return this.active || this._releaseTimer !== null || this._pendingRestore !== null;
+  }
+
   _settings() {
     return this.store.get();
   }

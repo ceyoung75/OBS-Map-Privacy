@@ -87,6 +87,15 @@ On that card:
 
 Settings save automatically and come back the next time you open the app.
 
+### Playing more than one game?
+
+> **Beta:** this needs the 2.4.0 pre-release or newer, and may still change.
+
+Under **Games**, click **+ Add game**, click **Detect**, then click into the game
+within 5 seconds. Set that game's map key and click **Arm**. Do this once per
+game. The app then arms the right key by itself when you click into a game.
+**Default** covers any app you haven't added.
+
 ## 6. Test it
 
 With OBS on your live scene, open and close the map in game and watch OBS
@@ -95,7 +104,7 @@ switch. If your map is still visible for a moment after you close it, raise
 
 ## Using a vertical canvas (SE Live / Aitum Vertical)
 
-> **Beta:** this needs the 2.2.0 or 2.3.0 pre-release, and Toggle filter mode may still
+> **Beta:** this needs the 2.2.0 pre-release or newer, and Toggle filter mode may still
 > change. If something looks off, open an issue on GitHub with a short clip.
 
 Switching scenes only changes your main (horizontal) canvas. Your vertical
@@ -208,6 +217,8 @@ If you never close the map, Toggle mode switches back by itself after
 - **Nothing happens when I press the key.** Check that the right mode is
   **armed**, that OBS is on the scene you picked as **Live scene**, and that
   the game is in the **Only in these apps** list (or that the list is empty).
+- **Wrong game's key is armed.** Click the game under **Games** and check
+  **Game exe** is right, and that switching on focus is ticked.
 - **Toggle filter does nothing.** The note under **Filter name** must list your
   game captures. Filter names are case-sensitive, so `map hide` and `Map Hide`
   are different filters.

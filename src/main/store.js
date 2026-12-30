@@ -1,6 +1,7 @@
 const { app, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const profiles = require('./profiles');
 
 const DEFAULTS = {
   address: '127.0.0.1:4455',
@@ -14,6 +15,11 @@ const DEFAULTS = {
   filterName: '',
   requireLiveScene: true,
   releaseDelayMs: 100,
+  // Game profiles, see profiles.js. The fields around this are always the
+  // profile in use; profiles and sharedHide are filled in by capture().
+  autoSwitch: true,
+  notifySwitch: false,
+  profileId: profiles.DEFAULT_ID,
   // Which system is armed: 'hold', 'toggle', or null for neither. Only one at a
   // time, so a key bound in both can never fight over the scene.
   activeSystem: 'hold',
@@ -62,7 +68,7 @@ function merge(base, partial) {
   }
   if (!['hold', 'toggle'].includes(out.activeSystem)) out.activeSystem = null;
   if (out.hideMethod !== 'filter') out.hideMethod = 'scene';
-  return out;
+  return profiles.capture(out);
 }
 
 let filePath = null;
@@ -136,6 +142,13 @@ function patch(partial) {
   return settings;
 }
 
+/** Run a profiles.js function over the settings and save the result. */
+function updateProfiles(fn) {
+  settings = merge(settings, fn(settings));
+  save();
+  return settings;
+}
+
 module.exports = {
   DEFAULTS,
   migrate,
@@ -144,5 +157,6 @@ module.exports = {
   save,
   get,
   patch,
+  updateProfiles,
   isEncryptionAvailable: () => encryptionAvailable,
 };
