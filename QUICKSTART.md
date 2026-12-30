@@ -104,8 +104,7 @@ switch. If your map is still visible for a moment after you close it, raise
 
 ## Using a vertical canvas (SE Live / Aitum Vertical)
 
-> **Beta:** this needs the 2.2.0 pre-release or newer, and Toggle filter mode may still
-> change. If something looks off, open an issue on GitHub with a short clip.
+> Needs 2.3.0 or newer. If something looks off, open an issue on GitHub with a short clip.
 
 Switching scenes only changes your main (horizontal) canvas. Your vertical
 canvas has its own scenes and catches up a fraction of a second later, long

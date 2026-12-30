@@ -7,16 +7,15 @@
 
 ## Download
 
-**[2.4.0 beta: Windows installer](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.4.0)**
-*(pre-release)*. Run **OBS-Map-Privacy-Setup-2.4.0.exe** and it installs like a
-normal program, per user with no admin needed, with Start menu and desktop
-shortcuts. The last installer page has **Start OBS Map Privacy with Windows**,
-which opens the app minimized when you log in; you can change it later in the
-app under **Windows**. Also includes the beta game profiles, and the beta
-Toggle filter mode for vertical canvases. A portable zip is on the same page if you'd rather not install.
+**[Stable release (2.3.0): Windows installer](https://github.com/ceyoung75/OBS-Map-Privacy/releases/latest)**.
+Run **OBS-Map-Privacy-Setup-2.3.0.exe** and it installs like a normal program,
+per user with no admin needed, with Start menu and desktop shortcuts. The last
+installer page has **Start OBS Map Privacy with Windows**, which opens the app
+minimized when you log in; you can change it later in the app under
+**Windows**. A portable zip is on the same page if you'd rather not install.
 
-**[Stable release (2.1.1)](https://github.com/ceyoung75/OBS-Map-Privacy/releases/latest)**:
-portable exe, no installer, Switch scene mode only.
+**[2.4.0 beta](https://github.com/ceyoung75/OBS-Map-Privacy/releases/tag/v2.4.0)** *(pre-release)*: everything
+in 2.3.0 plus [game profiles](#game-profiles).
 
 > Using a portable exe? Don't run it from inside the zip. Windows unpacks it
 > to a temporary folder and clears it on restart, so the app seems to delete
@@ -30,7 +29,7 @@ Two ways to hide:
 
 - **Switch scene**: swap to a privacy scene, then back. Simple, but only the
   main canvas follows the program scene.
-- **Toggle filter** *(beta, 2.2.0+)*: turn on a named filter on every source that has it, then
+- **Toggle filter**: turn on a named filter on every source that has it, then
   off. A filter belongs to the source, so every scene and every canvas showing
   it (native horizontal, SE Live vertical, Aitum Vertical, OBS multi-canvas)
   hides on the same frame. Use this if you stream vertical too.
@@ -129,9 +128,7 @@ another machine will not carry it over.
 
 ## Toggle filter mode
 
-> **Beta.** Toggle filter mode ships in the
-> [pre-releases](https://github.com/ceyoung75/OBS-Map-Privacy/releases) from 2.2.0
-> on and may still change. Bug reports and clips from SE Live / Aitum Vertical
+> Bug reports and clips from SE Live / Aitum Vertical
 > setups are welcome in [Issues](https://github.com/ceyoung75/OBS-Map-Privacy/issues).
 
 <table>
